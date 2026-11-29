@@ -6,6 +6,7 @@
 #   .\tools\publish.ps1 -OutputDir out           # 自定义输出目录（相对仓库根）
 #   .\tools\publish.ps1 -PackPluginSdk           # 额外打包插件契约 nupkg → <OutputDir>/nuget（不进入 publish）
 #   .\tools\publish.ps1 -GameDir game            # 新布局：游戏内容放 <publish>\game\，并写 launcher.ini
+#   .\tools\publish.ps1 -LauncherIcon icon.ico   # 指定 Launcher.exe 图标（相对仓库根或绝对路径）
 #
 # 产物（安装根）：
 #   <OutputDir>/publish\Launcher.exe     — NativeAOT 原生外壳启动器（留在根，无运行时依赖）
@@ -26,6 +27,8 @@ param(
     [string]$OutputDir = "dist",
     # 可选：游戏内容子目录（相对安装根，或绝对路径）。空 = 旧布局（游戏内容在安装根）。
     [string]$GameDir = "",
+    # 可选：Launcher.exe 的 Win32 图标（.ico，相对仓库根或绝对路径）。
+    [string]$LauncherIcon = "",
     [switch]$StageUpdate,
     [string]$ServerVersion = "",
     [switch]$PackPluginSdk
@@ -69,7 +72,20 @@ Remove-Item $tmpClient -Force
 
 # ── 3) 发布 Launcher（NativeAOT → 安装根）────────────
 Write-Host "==> dotnet publish Launcher (NativeAOT → 安装根)"
-& dotnet publish $launcherProj -c $Configuration -r $Runtime -o $publish -p:PublishAot=true --nologo
+$launcherArgs = @(
+    "publish", $launcherProj,
+    "-c", $Configuration, "-r", $Runtime,
+    "-o", $publish, "-p:PublishAot=true", "--nologo"
+)
+if ($LauncherIcon) {
+    $iconPath = if ([System.IO.Path]::IsPathRooted($LauncherIcon)) { $LauncherIcon } else { Join-Path $root $LauncherIcon }
+    if (-not (Test-Path $iconPath)) { throw "找不到 Launcher 图标：$iconPath" }
+    $iconPath = (Resolve-Path $iconPath).Path
+    Write-Host "==> Launcher 图标：$iconPath"
+    # NativeAOT 同样支持 ApplicationIcon：由 SDK 生成 Win32 资源并嵌入原生 exe。
+    $launcherArgs += "-p:ApplicationIcon=$iconPath"
+}
+& dotnet @launcherArgs
 if ($LASTEXITCODE -ne 0) { throw "Launcher 发布失败（exit=$LASTEXITCODE）" }
 
 # 根目录只留 exe；去掉 pdb
