@@ -96,7 +96,14 @@ if ($GameDir) {
     $gameDirPath = if ([System.IO.Path]::IsPathRooted($GameDir)) { $GameDir } else { Join-Path $publish $GameDir }
     New-Item -ItemType Directory -Path $gameDirPath -Force | Out-Null
 
-    $installOwned = @("Launcher.exe", "Launcher.pdb", "ClientApp", "launcher.ini")
+    # 安装根归属项：即使测试根里预先放了这些目录，也不能移进游戏内容目录
+    # （尤其 Resources 必须恒在安装根，见 docs/game-dir-layout-plan.md §3.1）。
+    $installOwned = @(
+        "Launcher.exe", "Launcher.pdb", "ClientApp", "launcher.ini",
+        "Resources", "Client", "Plugins", "Updater",
+        "version", "version_u", "updateconfig.ini", "updateexec", "preupdateexec",
+        "ClientSettings.ini", "logs"
+    )
     Get-ChildItem $publish | Where-Object { $installOwned -notcontains $_.Name } | ForEach-Object {
         Move-Item $_.FullName -Destination $gameDirPath -Force
     }
