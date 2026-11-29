@@ -48,6 +48,7 @@ public sealed class ThemeProvider : IThemeProvider
     private readonly Dictionary<string, string> _externalCss = new(StringComparer.OrdinalIgnoreCase);
     private ThemeInfo _current = Menu;
     private bool _initialized;
+    private bool _externalLoaded;
 
     public ThemeProvider(IJSRuntime js, ILogger<ThemeProvider> logger, UiDefinitionService uiDefs, GameContentServer contentServer)
     {
@@ -78,6 +79,8 @@ public sealed class ThemeProvider : IThemeProvider
 
             // F1：加载外部主题目录（[Themes] 节）并把 CSS 地址表交给前端注入
             LoadExternalThemes();
+            // [UI] HiddenThemes：MOD 可隐藏内置主题（menu/inner/ra）或外部主题
+            ApplyHiddenThemes();
             await _js.InvokeVoidAsync("cncnet.setThemeUrls", _externalCss);
 
             // 权威来源：settings INI [MultiPlayer] Theme（spec §6.10 方案 A）；
@@ -87,7 +90,9 @@ public sealed class ThemeProvider : IThemeProvider
             if (string.IsNullOrEmpty(persisted))
                 persisted = _uiDefs.DefaultTheme;
             var theme = Resolve(persisted);
-            _current = Resolve(Menu.Key);
+            // 基线始终是内置 menu 的 CSS 默认值；若 menu 被隐藏，Resolve 已不可能返回 menu，
+            // 因此下面一定会走 ApplyAsync 应用真正可见的主题。
+            _current = Menu;
             if (theme.Key != Menu.Key)
             {
                 await ApplyAsync(theme.Key);
@@ -132,7 +137,29 @@ public sealed class ThemeProvider : IThemeProvider
     }
 
     private ThemeInfo Resolve(string? key) =>
-        _themes.FirstOrDefault(t => string.Equals(t.Key, key, StringComparison.OrdinalIgnoreCase)) ?? Menu;
+        _themes.FirstOrDefault(t => string.Equals(t.Key, key, StringComparison.OrdinalIgnoreCase))
+        ?? (_themes.Count > 0 ? _themes[0] : Menu);
+
+    /// <summary>
+    /// 按 ClientDefinitions.ini <c>[UI] HiddenThemes</c> 过滤主题列表（内置与外部都可隐藏）。
+    /// 若配置把主题全部隐藏，回退保留内置 menu，避免主题下拉为空。
+    /// </summary>
+    private void ApplyHiddenThemes()
+    {
+        var hidden = _uiDefs.HiddenThemes;
+        if (hidden.Count == 0)
+            return;
+
+        int removed = _themes.RemoveAll(t => hidden.Contains(t.Key));
+        if (removed > 0)
+            _logger.LogInformation("按 [UI] HiddenThemes 隐藏主题：{Keys}", string.Join(",", hidden));
+
+        if (_themes.Count == 0)
+        {
+            _themes.Add(Menu);
+            _logger.LogWarning("[UI] HiddenThemes 隐藏了全部主题，已回退显示内置 menu。");
+        }
+    }
 
     /// <summary>
     /// 加载外部主题（F1）：ClientDefinitions.ini [Themes] 节 key=主题目录。
@@ -141,8 +168,10 @@ public sealed class ThemeProvider : IThemeProvider
     /// </summary>
     private void LoadExternalThemes()
     {
-        if (_themes.Count > 3 || !_content.IsRunning || _uiDefs.RootPath is null)
+        if (_externalLoaded || !_content.IsRunning || _uiDefs.RootPath is null)
             return;
+
+        _externalLoaded = true;
 
         var defs = _uiDefs.Definitions;
         if (defs is null)

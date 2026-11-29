@@ -26,6 +26,14 @@ public sealed class UiDefinitionService
     public string DefaultTheme => GetString("DefaultTheme", string.Empty);
 
     /// <summary>
+    /// 隐藏的主题键（逗号分隔，不区分大小写）。空/省略 = 全部显示。
+    /// 可隐藏内置主题（menu / inner / ra）与 [Themes] 注册的外部主题键。
+    /// </summary>
+    public IReadOnlySet<string> HiddenThemes => GetString("HiddenThemes", string.Empty)
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// 隐藏的主菜单入口键（逗号分隔，不区分大小写）。
     /// 默认隐藏「lore」（原版客户端无资料库入口，占位项默认不显示）；
     /// MOD 显式写入 HiddenMenus=（空）或省略 lore 即可重新显示。
