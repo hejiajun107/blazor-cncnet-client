@@ -114,11 +114,19 @@
 
     private void RememberSettingsReturnUri(string location)
     {
-        // 设置页内部的分区链接不能覆盖打开设置前的页面。
+        // 设置页内部的分区/查询链接不能覆盖打开设置前的页面。
+        // 统一归一化为「/相对路径」，避免基址差异（带不带前导斜杠、绝对 URL）导致
+        // 把 /settings 自身误记成来源页，进而在设置页内来回跳。
         string relativeUri = Nav.ToBaseRelativePath(location);
-        string path = relativeUri.Split('?', '#')[0].TrimEnd('/');
-        if (!path.Equals("settings", StringComparison.OrdinalIgnoreCase))
-            _settingsReturnUri = location;
+        if (Uri.TryCreate(relativeUri, UriKind.Absolute, out var absolute))
+            relativeUri = absolute.PathAndQuery.TrimStart('/');
+
+        string path = "/" + relativeUri.Split('?', '#')[0].Trim('/');
+        if (path.Equals("/settings", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/settings/", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _settingsReturnUri = "/" + relativeUri.TrimStart('/');
     }
 
     /// <summary>

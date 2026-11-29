@@ -80,10 +80,10 @@
         </section>
     </div>
 
-    @* M 草稿-提交模式（对齐原版 OptionsWindow）：控件只改内存草稿，底部「保存/取消」统一提交。 *@
+    @* M 草稿-提交模式（对齐原版 OptionsWindow）：控件只改内存草稿，底部「保存」统一提交；
+       放弃更改并离开统一走左上角「返回」，避免两个语义相同的按钮造成混淆。 *@
     <footer class="set-bar item-in" style="animation-delay:120ms">
         <span class="set-bar-status@(HasDraft ? " has-draft" : "")">@(HasDraft ? Ui("Settings.UnsavedChanges", "· Unsaved changes") : Ui("Settings.Synced", "Settings in sync"))</span>
-        <button class="mb-btn" disabled="@_saving" @onclick="OnCancel">@Ui("Settings.Cancel", "Cancel")</button>
         <button class="mb-btn primary" disabled="@_saving" @onclick="OnSave">@Ui("Settings.Save", "Save settings")</button>
     </footer>
 </div>
@@ -817,14 +817,22 @@
         }
     }
 
-    /// <summary>取消：丢弃草稿并返回打开选项前的页面。</summary>
+    /// <summary>返回：丢弃草稿并返回打开选项前的页面。</summary>
     private void OnCancel()
     {
         if (_saving)
             return;
 
         _draft.Clear();
-        Nav.NavigateTo(SettingsReturnUri, replace: true);
+
+        // 防御：来源页若被记录为设置页自身（历史基址差异），回主菜单，避免在设置页内循环。
+        string target = SettingsReturnUri;
+        string targetPath = "/" + target.Split('?', '#')[0].Trim('/');
+        if (targetPath.Equals("/settings", StringComparison.OrdinalIgnoreCase) ||
+            targetPath.StartsWith("/settings/", StringComparison.OrdinalIgnoreCase))
+            target = "/menu";
+
+        Nav.NavigateTo(target, replace: true);
     }
 
     /* ── 各分区渲染 ── */
