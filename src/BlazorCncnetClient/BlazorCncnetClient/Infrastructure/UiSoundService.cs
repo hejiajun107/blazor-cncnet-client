@@ -59,7 +59,7 @@ namespace BlazorCncnetClient.Infrastructure
             _initialized = true;
 
             var urls = new Dictionary<string, string>();
-            string resourceRoot = Path.Combine(ProgramConstants.GamePath, "Resources");
+            string resourceRoot = ProgramConstants.GetBaseResourcePath();
             foreach (string name in SoundNames)
             {
                 foreach (string extension in Extensions)

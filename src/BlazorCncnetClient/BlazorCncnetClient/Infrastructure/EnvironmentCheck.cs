@@ -19,10 +19,16 @@ public sealed class EnvironmentCheck
     /// <summary>可执行文件所在目录（原 <c>ProgramConstants.StartupPath</c> 逻辑）。</summary>
     public string StartupPath { get; }
 
-    /// <summary>检测到的游戏根目录；未找到时为 null。</summary>
+    /// <summary>安装根（Launcher.exe / ClientApp / Resources 所在目录）。</summary>
+    public string InstallPath { get; }
+
+    /// <summary>客户端资源根，固定为 <c>InstallPath\Resources</c>。</summary>
+    public string ResourcesPath { get; }
+
+    /// <summary>游戏内容根；旧布局下等于 <see cref="InstallPath"/>。</summary>
     public string? GamePath { get; private set; }
 
-    /// <summary>是否找到 Resources 目录。</summary>
+    /// <summary>是否找到 Resources 目录（判据固定为 <see cref="ResourcesPath"/>）。</summary>
     public bool ResourcesFound { get; private set; }
 
     /// <summary>是否找到 ClientDefinitions.ini（客户端运行必需）。</summary>
@@ -42,6 +48,8 @@ public sealed class EnvironmentCheck
         _assetPaths = assetPaths;
         StartupPath = SafePath.CombineDirectoryPath(
             new FileInfo(Environment.ProcessPath ?? AppContext.BaseDirectory).Directory!.FullName);
+        InstallPath = ProgramConstants.InstallPath;
+        ResourcesPath = ProgramConstants.ResourcesPath;
     }
 
     /// <summary>
@@ -49,17 +57,22 @@ public sealed class EnvironmentCheck
     /// </summary>
     public void Detect()
     {
+        // 三根模型：InstallPath / ResourcesPath 是确定值，GamePath 由 ProgramConstants 解析。
         GamePath = _assetPaths.FindGamePath(StartupPath);
-        ResourcesFound = GamePath != null;
+        ResourcesFound = Directory.Exists(ResourcesPath);
+
+        Logger.Log($"环境检测：InstallPath={InstallPath}；ResourcesPath={ResourcesPath}；GamePath={GamePath}");
 
         if (!ResourcesFound)
         {
-            Message = UiText.T("Env.ResourcesNotFound",
-                "Couldn't find the game resources directory. Please make sure the client is running from inside the game directory (the program should sit in a directory tree that contains the Resources directory).");
+            Message = string.Format(
+                UiText.T("Env.ResourcesNotFound",
+                    "Couldn't find the game resources directory at {0}. Please make sure the client is running from inside the game directory (the program should sit in a directory tree that contains the Resources directory)."),
+                ResourcesPath);
             return;
         }
 
-        string clientDefs = SafePath.CombineFilePath(GamePath!, _assetPaths.BaseResourcePath, ClientConfiguration.CLIENT_DEFS);
+        string clientDefs = SafePath.CombineFilePath(ResourcesPath, ClientConfiguration.CLIENT_DEFS);
         ClientDefinitionsFound = File.Exists(clientDefs);
 
         if (!ClientDefinitionsFound)
@@ -101,7 +114,8 @@ public sealed class EnvironmentCheck
                 return;
             }
 
-            string versionFile = SafePath.CombineFilePath(GamePath!, CnCNetClient.Updater.Updater.VERSION_FILE);
+            // version 元数据属于安装根（不跟随游戏内容目录）。
+            string versionFile = SafePath.CombineFilePath(InstallPath, CnCNetClient.Updater.Updater.VERSION_FILE);
             ProgramConstants.GAME_VERSION = File.Exists(versionFile)
                 ? new IniFile(versionFile).GetStringValue("DTA", "Version", "N/A")
                 : "N/A";

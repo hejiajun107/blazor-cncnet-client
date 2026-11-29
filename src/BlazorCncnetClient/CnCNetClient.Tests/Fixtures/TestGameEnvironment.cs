@@ -22,6 +22,12 @@ public sealed class TestGameEnvironment : IDisposable
     private static readonly FieldInfo GamePathField = typeof(ProgramConstants)
         .GetField(nameof(ProgramConstants.GamePath), BindingFlags.Static | BindingFlags.Public)!;
 
+    private static readonly FieldInfo InstallPathField = typeof(ProgramConstants)
+        .GetField(nameof(ProgramConstants.InstallPath), BindingFlags.Static | BindingFlags.Public)!;
+
+    private static readonly FieldInfo ResourcesPathField = typeof(ProgramConstants)
+        .GetField(nameof(ProgramConstants.ResourcesPath), BindingFlags.Static | BindingFlags.Public)!;
+
     private static readonly FieldInfo BaseResourcePathField = typeof(ProgramConstants)
         .GetField(nameof(ProgramConstants.BASE_RESOURCE_PATH), BindingFlags.Static | BindingFlags.Public)!;
 
@@ -48,8 +54,10 @@ public sealed class TestGameEnvironment : IDisposable
             "[Settings]\r\nCnCNetTunnelListURL=https://example.invalid/master-list\r\n\r\n[IRCServers]\r\n0=irc.gamesurge.net|GameSurge|6667\r\n1=irc2.cncnet.org|CnCNet|6667\r\n");
         File.WriteAllText(GameOptionsPath, "[General]\r\nSides=GDI,Nod\r\n");
 
-        // 让静态 GamePath 指向测试目录（生产代码路径不受影响）
+        // 让三根指向测试目录（旧布局：InstallPath == GamePath；生产代码路径不受影响）
         BaseResourcePathField.SetValue(null, "Resources");
+        InstallPathField.SetValue(null, SafePath.CombineDirectoryPath(GameDir));
+        ResourcesPathField.SetValue(null, SafePath.CombineDirectoryPath(ResourceDir));
         GamePathField.SetValue(null, SafePath.CombineDirectoryPath(GameDir));
 
         Logger.Initialize(GameDir, "test.log");

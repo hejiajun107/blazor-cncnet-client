@@ -953,7 +953,7 @@ else
         MapLoader.MapLoadingComplete += OnMapLoadingComplete;
         TranslationSvc.LanguageChanged += OnLanguageChanged;
         // 阵营国旗/颜色图标经 GameContentServer 伺服（幂等：已启动则复用）
-        ContentServer.Start(ProgramConstants.GamePath);
+        ContentServer.Start(ProgramConstants.InstallPath);
         RefreshMaps();
         EnterRoom();
     }

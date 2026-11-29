@@ -16,8 +16,8 @@ public sealed class UiDefinitionService
 
     public UiDefinitionService(EnvironmentCheck env) => _env = env;
 
-    /// <summary>游戏根目录（环境就绪后可用）。</summary>
-    public string? RootPath => _env.GamePath;
+    /// <summary>安装根目录（Resources 的父目录；环境就绪后可用）。</summary>
+    public string? RootPath => _env.InstallPath;
 
     /// <summary>ClientDefinitions.ini（已缓存；环境未就绪为 null）。</summary>
     public IniFile? Definitions => EnsureLoaded();
@@ -144,7 +144,7 @@ public sealed class UiDefinitionService
         if (!_env.IsReady || _env.GamePath is null)
             return null;
 
-        string path = SafePath.CombineFilePath(_env.GamePath, ProgramConstants.BASE_RESOURCE_PATH, ClientConfiguration.CLIENT_DEFS);
+        string path = SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(), ClientConfiguration.CLIENT_DEFS);
         if (!File.Exists(path))
             return null;
 

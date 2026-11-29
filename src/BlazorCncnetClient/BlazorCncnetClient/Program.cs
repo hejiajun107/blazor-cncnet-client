@@ -63,6 +63,21 @@ namespace BlazorCncnetClient
             Logger.Initialize(Path.Combine(AppContext.BaseDirectory, "logs"), "connection.log");
             Logger.WriteLogFile = true;
 
+            // 布局配置错误（launcher.ini / --game-dir 指向无效目录）：明确报错并退出，
+            // 不带着错误的 GamePath 继续运行（docs/game-dir-layout-plan.md §4.4）。
+            if (ProgramConstants.LayoutError is { } layoutError)
+            {
+                Log.Fatal("游戏目录布局配置无效：{Error}", layoutError);
+                NativeMessageBox.Show(
+                    "Invalid game directory".L10N("Client:UI:Startup.InvalidGameDirTitle"),
+                    layoutError + "\r\n\r\n" +
+                    @"Fix [Layout] GameDir in launcher.ini, or remove the setting to use the installation directory."
+                        .L10N("Client:UI:Startup.InvalidGameDirHint"),
+                    error: true);
+                Environment.Exit(1);
+                return;
+            }
+
             // M5.2 WebView2 运行时检测：Photino 渲染引擎依赖 WebView2 Runtime，
             // 先于窗口创建探测，缺失时原生弹窗引导下载后退出，避免创建窗口时才抛晦涩异常。
             if (!WebView2RuntimeGuard.EnsureAvailable())
@@ -79,7 +94,26 @@ namespace BlazorCncnetClient
             // CnCNet 用户设置（ClientSettings.ini）：原版在主窗口初始化时调用 UserINISettings.Initialize。
             // 移植版在启动时初始化，否则创建 persistent Channel 时会访问 UserINISettings.Instance 并抛出
             // InvalidOperationException("UserINISettings not initialized!")，导致登录一直卡在「连接中」。
-            UserINISettings.Initialize("ClientSettings.ini");
+            // 三根模型：客户端设置固定在安装根，游戏设置跟随游戏内容根（旧布局下同一目录）。
+            string clientSettingsPath = SafePath.CombineFilePath(ProgramConstants.InstallPath, "ClientSettings.ini");
+            string gameSettingsPath = SafePath.CombineFilePath(
+                ProgramConstants.GamePath, ClientConfiguration.Instance.SettingsIniName);
+
+            // 容错：新布局切换时若漏把 RA2MD.ini 搬进游戏目录，从安装根复制一份（保留原文件）。
+            if (!string.Equals(ProgramConstants.GamePath, ProgramConstants.InstallPath, StringComparison.OrdinalIgnoreCase) &&
+                !File.Exists(gameSettingsPath))
+            {
+                string legacyGameSettings = SafePath.CombineFilePath(
+                    ProgramConstants.InstallPath, ClientConfiguration.Instance.SettingsIniName);
+                if (File.Exists(legacyGameSettings))
+                {
+                    File.Copy(legacyGameSettings, gameSettingsPath);
+                    Log.Information("已把安装根的游戏设置 {File} 复制到游戏目录 {Target}",
+                        ClientConfiguration.Instance.SettingsIniName, gameSettingsPath);
+                }
+            }
+
+            UserINISettings.Initialize(clientSettingsPath, gameSettingsPath, "ClientSettings.ini");
 
             // 禁止文件检查（ClientDefinitions.ini [Settings] ForbiddenFiles，非必填）：
             // 游戏目录存在被禁止的文件时原生弹窗告知并退出，避免带着冲突文件进游戏。
@@ -100,7 +134,7 @@ namespace BlazorCncnetClient
             // 校验契约版本后 Assembly.LoadFrom 到**默认 ALC**（与宿主共享程序集）。
             // 必须在 Build 前完成；任何插件异常仅禁用该插件并记日志，不阻断启动。
             var pluginCatalog = new PluginCatalog();
-            pluginCatalog.Discover(ProgramConstants.GamePath);
+            pluginCatalog.Discover(ProgramConstants.InstallPath);
             appBuilder.Services.AddSingleton(pluginCatalog);
 
             // 按持久化语言（默认 zh-CN）设置 CurrentUICulture，保证首帧 Resx 即正确语言。
@@ -167,11 +201,12 @@ namespace BlazorCncnetClient
             // RegisterServices 阶段即可生成可用 URL（启动闪屏/主题注入同一实例时 IsRunning 短路）。
             // 注：Start 内部对空 root 会抛（Path.GetFullPath），故此处守卫；失败不影响启动。
             var contentServer = new GameContentServer();
-            if (!string.IsNullOrWhiteSpace(ProgramConstants.GamePath))
+            // 内容服务器根 = 安装根：Resources 仍在根，插件目录也在根；游戏内容不通过它伺服。
+            if (!string.IsNullOrWhiteSpace(ProgramConstants.InstallPath))
             {
                 try
                 {
-                    contentServer.Start(ProgramConstants.GamePath);
+                    contentServer.Start(ProgramConstants.InstallPath);
                 }
                 catch (Exception ex)
                 {

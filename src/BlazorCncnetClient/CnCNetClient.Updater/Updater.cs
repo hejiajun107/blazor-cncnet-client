@@ -33,6 +33,7 @@ using System.Threading.Tasks;
 
 using CnCNetClient.Updater.Compression;
 
+using CnCNetClient.Core;
 using CnCNetClient.Core.Extensions;
 
 using CnCNetClient.Tools;
@@ -56,9 +57,31 @@ public static class Updater
 #endif
 
     /// <summary>
-    /// Currently set game path for the updater.
+    /// 安装根：客户端文件、更新元数据与暂存目录的归属根（旧布局下也是游戏内容根）。
     /// </summary>
     public static string GamePath { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// 游戏内容根：gamemd/Syringe/INI/Maps 等游戏文件的归属根。
+    /// 旧布局下等于 <see cref="GamePath"/>。
+    /// </summary>
+    public static string ContentPath { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// 默认「安装根归属」前缀（docs/game-dir-layout-plan.md §6.2），不区分大小写。
+    /// 可由 launcher.ini [Updater] InstallPrefixes 追加。
+    /// </summary>
+    private static readonly string[] DefaultInstallOwnedPrefixes =
+    [
+        "ClientApp", "Resources", "Updater", "Plugins", "Client",
+        "Launcher.exe", "launcher.ini", "ClientSettings.ini",
+        "version", "version_u", "updateconfig.ini", "updateexec", "preupdateexec",
+        "clientupdt.dat",
+    ];
+
+    private static HashSet<string> installOwnedPrefixes;
+
+    private static readonly HashSet<string> loggedPathPrefixes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Currently set resource path for the updater.
@@ -197,12 +220,23 @@ public static class Updater
     /// <param name="settingsIniName">Client settings INI filename.</param>
     /// <param name="localGame">Local game ID of the current game.</param>
     /// <param name="callingExecutableFileName">File name of the calling executable.</param>
-    public static void Initialize(string gamePath, string resourcePath, string settingsIniName, string localGame, string callingExecutableFileName)
+    /// <param name="contentPath">
+    /// 游戏内容根（GameDir）。缺省/为空时与 <paramref name="gamePath"/> 相同，保持旧布局行为。
+    /// </param>
+    public static void Initialize(string gamePath, string resourcePath, string settingsIniName, string localGame,
+        string callingExecutableFileName, string contentPath = null)
     {
         Logger.Log("Updater: Initializing updater.");
 
         GamePath = gamePath;
+        ContentPath = string.IsNullOrWhiteSpace(contentPath) ? gamePath : contentPath;
         ResourcePath = resourcePath;
+
+        installOwnedPrefixes = new HashSet<string>(DefaultInstallOwnedPrefixes, StringComparer.OrdinalIgnoreCase);
+        foreach (string prefix in ProgramConstants.Layout.InstallPrefixes)
+            installOwnedPrefixes.Add(prefix.Trim());
+
+        Logger.Log($"Updater: InstallPath={GamePath}; ContentPath={ContentPath}");
         settingsINI = new(SafePath.CombineFilePath(GamePath, settingsIniName));
         LocalGame = localGame;
         CallingExecutableFileName = callingExecutableFileName;
@@ -237,6 +271,94 @@ public static class Updater
         }
 
         updateMirrors = list;
+    }
+
+    /// <summary>
+    /// 把 version / updateexec 等文件中的相对路径解析到正确的根：
+    /// 「安装根归属」前缀 → 安装根，其余 → 游戏内容根。
+    /// 旧布局（ContentPath == GamePath）直接拼安装根，行为与升级前完全一致。
+    /// </summary>
+    public static string ResolvePath(string relative)
+    {
+        if (string.IsNullOrWhiteSpace(relative))
+            return SafePath.CombineFilePath(GamePath);
+
+        if (string.IsNullOrEmpty(ContentPath) ||
+            string.Equals(ContentPath, GamePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return SafePath.CombineFilePath(GamePath, relative);
+        }
+
+        string normalized = relative
+            .Replace('/', Path.DirectorySeparatorChar)
+            .Replace('\\', Path.DirectorySeparatorChar)
+            .TrimStart(Path.DirectorySeparatorChar);
+
+        // 归一化前导 "./"（MOD 的 updateconfig 常见写法）。
+        while (normalized.StartsWith("." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            normalized = normalized[2..];
+
+        // 安全边界：含 ".." 的相对路径直接拒绝（更新中止），不做归一化猜测。
+        if (Array.IndexOf(normalized.Split(Path.DirectorySeparatorChar), "..") >= 0)
+            throw new InvalidOperationException($"Update path escapes the installation roots: {relative}");
+
+        // 发布端用 -GameDir 打包时（tools/update-e2e stage 扫描发布目录生成清单），
+        // 条目本身已带 game/ 前缀；按安装根拼接即正确，不能再二次映射到内容根。
+        string underInstall = SafePath.CombineFilePath(GamePath, normalized);
+        if (IsUnderDirectory(underInstall, ContentPath))
+            return underInstall;
+
+        string firstSegment = normalized.Split(Path.DirectorySeparatorChar)[0];
+        bool installOwned = (installOwnedPrefixes ??=
+            new HashSet<string>(DefaultInstallOwnedPrefixes, StringComparer.OrdinalIgnoreCase))
+            .Contains(firstSegment);
+        string root = installOwned ? GamePath : ContentPath;
+
+        if (loggedPathPrefixes.Add(firstSegment))
+            Logger.Log($"Updater: 路径归属 {firstSegment} → {(installOwned ? "安装根" : "游戏内容根")}");
+
+        string resolved = SafePath.CombineFilePath(root, normalized);
+
+        // 安全边界：解析结果必须仍位于安装根或内容根之下（拒绝 ".." 越界），
+        // 由 PerformUpdateAsync 的顶层 catch 捕获 → 上报 OnUpdateFailed 并中止更新。
+        if (!IsUnderDirectory(resolved, GamePath) && !IsUnderDirectory(resolved, ContentPath))
+        {
+            Logger.Log($"Updater: 拒绝越界路径：{relative}");
+            throw new InvalidOperationException($"Update path escapes the installation roots: {relative}");
+        }
+
+        return resolved;
+    }
+
+    private static bool IsUnderDirectory(string path, string root)
+    {
+        if (string.IsNullOrEmpty(root))
+            return false;
+
+        string fullRoot = Path.GetFullPath(root)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string fullPath = Path.GetFullPath(path);
+
+        return fullPath.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) ||
+            fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 相对安装根的暂存路径：让 Updater\ 子树保持与最终落盘一致的层级，
+    /// 使预编译的 SecondStageUpdater 按安装根移动后仍落在正确位置。
+    /// </summary>
+    private static string GetInstallRelativePath(string relative)
+    {
+        string resolved = ResolvePath(relative);
+        string rel = Path.GetRelativePath(GamePath, resolved);
+
+        if (Path.IsPathRooted(rel))
+        {
+            Logger.Log($"Updater: 目标 {resolved} 不在安装根所在驱动器，暂存改用文件名。");
+            return Path.GetFileName(relative.Replace('\\', '/').TrimEnd('/'));
+        }
+
+        return rel;
     }
 
     /// <summary>
@@ -468,7 +590,7 @@ public static class Updater
     {
         using var md = MD5.Create();
         md.Initialize();
-        using FileStream fs = SafePath.GetFile(GamePath, filePath).OpenRead();
+        using FileStream fs = SafePath.GetFile(ResolvePath(filePath)).OpenRead();
         md.ComputeHash(fs);
         var builder = new StringBuilder();
 
@@ -727,7 +849,7 @@ public static class Updater
                             component.RemoteIdentifier = item.Identifier;
                             component.Archived = item.Archived;
 
-                            if (SafePath.GetFile(GamePath, component.LocalPath).Exists)
+                            if (SafePath.GetFile(ResolvePath(component.LocalPath)).Exists)
                                 component.LocalIdentifier = GetUniqueIdForFile(component.LocalPath);
 
                             component.Initialized = true;
@@ -785,7 +907,7 @@ public static class Updater
         Logger.Log("Updater: Checking if custom components are outdated.");
         foreach (CustomComponent component in customComponents)
         {
-            if (SafePath.GetFile(GamePath, component.LocalPath).Exists && component.RemoteIdentifier != component.LocalIdentifier)
+            if (SafePath.GetFile(ResolvePath(component.LocalPath)).Exists && component.RemoteIdentifier != component.LocalIdentifier)
                 return true;
         }
 
@@ -800,7 +922,7 @@ public static class Updater
         Logger.Log("Updater: Downloading updateexec.");
         try
         {
-            string downloadFile = SafePath.CombineFilePath(GamePath, "updateexec");
+            string downloadFile = ResolvePath("updateexec");
 
             FileStream fileStream = new FileStream(downloadFile, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
 
@@ -832,7 +954,7 @@ public static class Updater
         Logger.Log("Updater: Downloading preupdateexec.");
         try
         {
-            string downloadFile = SafePath.CombineFilePath(GamePath, "preupdateexec");
+            string downloadFile = ResolvePath("preupdateexec");
 
             FileStream fileStream = new FileStream(downloadFile, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
 
@@ -863,7 +985,7 @@ public static class Updater
     private static void ExecuteScript(string fileName)
     {
         Logger.Log("Updater: Executing " + fileName + ".");
-        FileInfo scriptFileInfo = SafePath.GetFile(GamePath, fileName);
+        FileInfo scriptFileInfo = SafePath.GetFile(ResolvePath(fileName));
         var script = new IniFile(scriptFileInfo.FullName);
 
         // Delete files.
@@ -873,7 +995,7 @@ public static class Updater
 
             try
             {
-                FileInfo fileInfo = SafePath.GetFile(GamePath, key);
+                FileInfo fileInfo = SafePath.GetFile(ResolvePath(key));
 
                 if (fileInfo.Exists)
                 {
@@ -897,7 +1019,7 @@ public static class Updater
             {
                 Logger.Log("Updater: " + fileName + ": Renaming file '" + key + "' to '" + newFilename + "'");
 
-                FileInfo srcFile = SafePath.GetFile(GamePath, key);
+                FileInfo srcFile = SafePath.GetFile(ResolvePath(key));
 
                 if (srcFile.Exists)
                 {
@@ -905,7 +1027,7 @@ public static class Updater
                     srcFile.IsReadOnly = false;
 
                     {
-                        FileInfo destFile = SafePath.GetFile(GamePath, newFilename);
+                        FileInfo destFile = SafePath.GetFile(ResolvePath(newFilename));
                         if (destFile.Exists)
                         {
                             destFile.IsReadOnly = false;
@@ -913,11 +1035,11 @@ public static class Updater
                         }
                     }
 
-                    srcFile.MoveTo(SafePath.CombineFilePath(GamePath, newFilename));
+                    srcFile.MoveTo(ResolvePath(newFilename));
 
                     if (isSrcReadOnly)
                     {
-                        FileInfo destFile = SafePath.GetFile(GamePath, newFilename);
+                        FileInfo destFile = SafePath.GetFile(ResolvePath(newFilename));
                         destFile.IsReadOnly = true;
                     }
                 }
@@ -938,10 +1060,10 @@ public static class Updater
             {
                 Logger.Log("Updater: " + fileName + ": Renaming directory '" + key + "' to '" + newDirectoryName + "'");
 
-                DirectoryInfo srcDirectory = SafePath.GetDirectory(GamePath, key);
+                DirectoryInfo srcDirectory = SafePath.GetDirectory(ResolvePath(key));
 
                 if (srcDirectory.Exists)
-                    srcDirectory.MoveTo(SafePath.CombineDirectoryPath(GamePath, newDirectoryName));
+                    srcDirectory.MoveTo(SafePath.CombineDirectoryPath(ResolvePath(newDirectoryName)));
             }
             catch (Exception ex)
             {
@@ -959,8 +1081,8 @@ public static class Updater
             try
             {
                 Logger.Log("Updater: " + fileName + ": Merging directory '" + directoryName + "' with '" + directoryNameToMergeInto + "'");
-                DirectoryInfo directoryToMergeInto = SafePath.GetDirectory(GamePath, directoryNameToMergeInto);
-                DirectoryInfo gameDirectory = SafePath.GetDirectory(GamePath, directoryName);
+                DirectoryInfo directoryToMergeInto = SafePath.GetDirectory(ResolvePath(directoryNameToMergeInto));
+                DirectoryInfo gameDirectory = SafePath.GetDirectory(ResolvePath(directoryName));
 
                 if (!gameDirectory.Exists)
                     continue;
@@ -1018,7 +1140,7 @@ public static class Updater
                 {
                     Logger.Log("Updater: " + fileName + ": Deleting directory '" + key + "'");
 
-                    DirectoryInfo directoryInfo = SafePath.GetDirectory(GamePath, key);
+                    DirectoryInfo directoryInfo = SafePath.GetDirectory(ResolvePath(key));
                     if (directoryInfo.Exists)
                     {
                         // Unset read-only attribute from all files in the directory.
@@ -1044,7 +1166,7 @@ public static class Updater
             {
                 Logger.Log("Updater: " + fileName + ": Deleting directory '" + key + "' if it's empty.");
 
-                DirectoryInfo directoryInfo = SafePath.GetDirectory(GamePath, key);
+                DirectoryInfo directoryInfo = SafePath.GetDirectory(ResolvePath(key));
 
                 if (directoryInfo.Exists)
                 {
@@ -1073,7 +1195,7 @@ public static class Updater
         {
             try
             {
-                DirectoryInfo directoryInfo = SafePath.GetDirectory(GamePath, key);
+                DirectoryInfo directoryInfo = SafePath.GetDirectory(ResolvePath(key));
                 if (!directoryInfo.Exists)
                 {
                     Logger.Log("Updater: " + fileName + ": Creating directory '" + key + "'");
@@ -1106,7 +1228,7 @@ public static class Updater
         {
             string identifier = ServerFileInfos[i].Identifier;
             bool flag = false;
-            FileInfo serverFileInfo = SafePath.GetFile(GamePath, ServerFileInfos[i].Filename);
+            FileInfo serverFileInfo = SafePath.GetFile(ResolvePath(ServerFileInfos[i].Filename));
 
             for (int k = 0; k < LocalFileInfos.Count; k++)
             {
@@ -1176,7 +1298,7 @@ public static class Updater
             UpdaterFileInfo info = LocalFileInfos[i];
             if (!ContainsAnyMask(info.Filename))
             {
-                if (SafePath.GetFile(GamePath, info.Filename).Exists)
+                if (SafePath.GetFile(ResolvePath(info.Filename)).Exists)
                 {
                     string uniqueIdForFile = GetUniqueIdForFile(info.Filename);
                     if (uniqueIdForFile != info.Identifier)
@@ -1315,12 +1437,12 @@ public static class Updater
                         versionFileTemp.MoveTo(versionFile.FullName);
                     }
 
-                    FileInfo themeFileInfo = SafePath.GetFile(GamePath, "Theme_c.ini");
+                    FileInfo themeFileInfo = SafePath.GetFile(ResolvePath("Theme_c.ini"));
 
                     if (themeFileInfo.Exists)
                     {
                         Logger.Log("Updater: Theme_c.ini exists -- copying it.");
-                        themeFileInfo.CopyTo(SafePath.CombineFilePath(GamePath, "INI", "Theme.ini"), true);
+                        themeFileInfo.CopyTo(ResolvePath(SafePath.CombineFilePath("INI", "Theme.ini")), true);
                         Logger.Log("Updater: Theme.ini copied successfully.");
                     }
 
@@ -1483,17 +1605,21 @@ public static class Updater
 
         string filename = fileInfo.Filename;
         const string prefixPath = "Updater";
-        FileInfo decompressedFile = SafePath.GetFile(GamePath, prefixPath, filename);
+
+        // 暂存路径按相对安装根的最终位置排布（如 Updater\game\INI\...），
+        // 让 SecondStageUpdater 按安装根移动后仍落到正确目录。
+        string stagingRelative = GetInstallRelativePath(filename);
+        FileInfo decompressedFile = SafePath.GetFile(GamePath, prefixPath, stagingRelative);
 
         try
         {
             string uriString = string.Empty;
             int currentUpdateMirrorId = Updater.currentUpdateMirrorIndex;
             string extraExtension = fileInfo.Archived ? ARCHIVE_FILE_EXTENSION : string.Empty;
-            string fileRelativePath = SafePath.CombineFilePath(prefixPath, FormattableString.Invariant($"{filename}{extraExtension}"));
+            string fileRelativePath = SafePath.CombineFilePath(prefixPath, FormattableString.Invariant($"{stagingRelative}{extraExtension}"));
             uriString = (updateMirrors[currentUpdateMirrorId].URL + filename + extraExtension).Replace('\\', '/');
             FileInfo downloadFile = SafePath.GetFile(GamePath, fileRelativePath);
-            CreatePath(SafePath.CombineFilePath(GamePath, filename));
+            CreatePath(ResolvePath(filename));
             CreatePath(downloadFile.FullName);
 
             if (downloadFile.Exists &&
@@ -1555,7 +1681,7 @@ public static class Updater
 #endif
             }
 
-            string fileIdentifier = CheckFileIdentifiers(filename, SafePath.CombineFilePath(prefixPath, filename), fileInfo.Identifier);
+            string fileIdentifier = CheckFileIdentifiers(filename, SafePath.CombineFilePath(prefixPath, stagingRelative), fileInfo.Identifier);
             if (string.IsNullOrEmpty(fileIdentifier))
             {
                 Logger.Log("Updater: File " + filename + " is intact.");

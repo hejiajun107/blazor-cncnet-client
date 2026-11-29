@@ -69,7 +69,7 @@ namespace CnCNetClient.Online
         {
             try
             {
-                FileInfo listFile = SafePath.GetFile(ProgramConstants.GamePath, path);
+                FileInfo listFile = SafePath.GetFile(ProgramConstants.InstallPath, path);
 
                 if (listFile.Exists)
                     return File.ReadAllLines(listFile.FullName).ToList();
@@ -88,7 +88,7 @@ namespace CnCNetClient.Online
         {
             try
             {
-                FileInfo listFile = SafePath.GetFile(ProgramConstants.GamePath, path);
+                FileInfo listFile = SafePath.GetFile(ProgramConstants.InstallPath, path);
 
                 if (listFile.Exists)
                     return JsonSerializer.Deserialize<List<T>>(File.ReadAllText(listFile.FullName)) ?? new List<T>();
@@ -109,7 +109,7 @@ namespace CnCNetClient.Online
 
             try
             {
-                FileInfo listFileInfo = SafePath.GetFile(ProgramConstants.GamePath, path);
+                FileInfo listFileInfo = SafePath.GetFile(ProgramConstants.InstallPath, path);
 
                 listFileInfo.Delete();
                 File.WriteAllLines(listFileInfo.FullName, textList.ToArray());
@@ -126,7 +126,7 @@ namespace CnCNetClient.Online
 
             try
             {
-                FileInfo listFileInfo = SafePath.GetFile(ProgramConstants.GamePath, path);
+                FileInfo listFileInfo = SafePath.GetFile(ProgramConstants.InstallPath, path);
 
                 listFileInfo.Delete();
                 File.WriteAllText(listFileInfo.FullName, JsonSerializer.Serialize(jsonList));

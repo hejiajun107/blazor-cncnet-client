@@ -87,7 +87,7 @@
             return;
         }
 
-        // 确保本地内容服务器可用（伺服游戏目录，供独立文件 URL 加载媒体）。
+        // 确保本地内容服务器可用（伺服安装根，Resources 仍在根，供独立文件 URL 加载媒体）。
         // 服务器不可用时不抛出：降级为纯品牌画面，不影响启动。
         _mediaOk = false;
         if (Loading.RootPath is { } root)

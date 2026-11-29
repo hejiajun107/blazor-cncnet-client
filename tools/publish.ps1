@@ -5,22 +5,27 @@
 #   .\tools\publish.ps1 -SelfContained:$false    # 框架依赖（目标机需装 .NET 10 Desktop Runtime）
 #   .\tools\publish.ps1 -OutputDir out           # 自定义输出目录（相对仓库根）
 #   .\tools\publish.ps1 -PackPluginSdk           # 额外打包插件契约 nupkg → <OutputDir>/nuget（不进入 publish）
+#   .\tools\publish.ps1 -GameDir game            # 新布局：游戏内容放 <publish>\game\，并写 launcher.ini
 #
 # 产物（安装根）：
 #   <OutputDir>/publish\Launcher.exe     — NativeAOT 原生外壳启动器（留在根，无运行时依赖）
 #   <OutputDir>/publish\ClientApp\       — 客户端自包含整体（含我的 exe + 运行库 + DLL + wwwroot）
+#   <OutputDir>/publish\launcher.ini     — （仅 -GameDir）布局配置 [Layout] GameDir=<GameDir>
+#   <OutputDir>/publish\<GameDir>\       — （仅 -GameDir）游戏内容目录
 #   <OutputDir>/_publish-report.txt      — 打包校验报告
 #   <OutputDir>/nuget\*.nupkg            — （仅 -PackPluginSdk）插件 SDK，供插件作者 dotnet add package
 #
-# 目录定位说明：客户端 FindGamePath 会从 ClientApp\ 向上找 Resources 目录取父目录为游戏根
-# （与官方 xna-cncnet-client 同款契约）。故将本输出整体放入游戏目录（Resources 所在树），
-# 根目录下的 Launcher.exe 即入口，游戏文件/资源在安装根、程序在 ClientApp\、用户数据在 GamePath\Client\。
+# 目录定位说明：客户端从启动目录向上找 Resources 目录取父目录为安装根，Resources 恒在安装根；
+# 游戏内容根默认等于安装根（旧布局）。指定 -GameDir 时游戏内容进入安装根下子目录，
+# 根目录下的 Launcher.exe 仍是入口，客户端/资源/更新元数据不跟随移动。
 
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
     [switch]$SelfContained = $true,
     [string]$OutputDir = "dist",
+    # 可选：游戏内容子目录（相对安装根，或绝对路径）。空 = 旧布局（游戏内容在安装根）。
+    [string]$GameDir = "",
     [switch]$StageUpdate,
     [string]$ServerVersion = "",
     [switch]$PackPluginSdk
@@ -84,6 +89,23 @@ foreach ($lf in $licenseFiles) {
     Copy-Item $srcFile -Destination (Join-Path $clientApp $lf) -Force
 }
 
+# ── 3b) 可选：新布局（游戏内容子目录 + launcher.ini）────────
+#     发布产物本身不含游戏文件；若发布目录里已有游戏内容（非常规流程/测试根），
+#     把它们移入 <publish>\<GameDir>\，并写入 launcher.ini 供客户端解析。
+if ($GameDir) {
+    $gameDirPath = if ([System.IO.Path]::IsPathRooted($GameDir)) { $GameDir } else { Join-Path $publish $GameDir }
+    New-Item -ItemType Directory -Path $gameDirPath -Force | Out-Null
+
+    $installOwned = @("Launcher.exe", "Launcher.pdb", "ClientApp", "launcher.ini")
+    Get-ChildItem $publish | Where-Object { $installOwned -notcontains $_.Name } | ForEach-Object {
+        Move-Item $_.FullName -Destination $gameDirPath -Force
+    }
+
+    $launcherIni = Join-Path $publish "launcher.ini"
+    Set-Content -Path $launcherIni -Encoding UTF8 -Value @("[Layout]", "GameDir=$GameDir")
+    Write-Host "==> 新布局：游戏内容目录 $gameDirPath，已写入 $launcherIni"
+}
+
 # ── 校验报告 ─────────────────────────────────────────
 $report = New-Object System.Collections.Generic.List[string]
 $report.Add("CNCNet Client 打包校验报告 (Launcher + ClientApp 布局)")
@@ -91,6 +113,7 @@ $report.Add("时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')")
 $report.Add("配置: $Configuration / $Runtime / 自包含=$SelfContained")
 $report.Add("安装根: $publish")
 $report.Add("客户端: $clientApp")
+$report.Add("布局: " + $(if ($GameDir) { "新布局 GameDir=$GameDir" } else { "旧布局（游戏内容在安装根）" }))
 $report.Add("")
 
 $fail = 0
@@ -121,9 +144,9 @@ foreach ($f in $required) {
 }
 $report.Add("")
 
-# 2) 仅根目录应只有 Launcher.exe（检查有没有多余顶层文件，排除 Launcher.pdb）
+# 2) 仅根目录应只有 Launcher.exe（检查有没有多余顶层文件，排除 Launcher.pdb 与布局配置 launcher.ini）
 $report.Add("── 安装根顶层（应仅 Launcher.exe）──")
-$topFiles = Get-ChildItem $publish -File | Where-Object { $_.Name -ne "Launcher.pdb" }
+$topFiles = Get-ChildItem $publish -File | Where-Object { $_.Name -notin @("Launcher.pdb", "launcher.ini") }
 foreach ($tf in $topFiles) {
     if ($tf.Name -ne "Launcher.exe") { $fail++ }
 }

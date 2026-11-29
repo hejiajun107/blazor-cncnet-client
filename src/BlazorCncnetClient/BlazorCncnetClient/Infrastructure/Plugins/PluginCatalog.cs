@@ -35,7 +35,7 @@ public sealed class PluginCatalog
     private readonly List<string> _directories = [];
     private bool _resolverHooked;
 
-    /// <summary>游戏根目录（Discover 时写入）。</summary>
+    /// <summary>安装根目录（Discover 时写入；三根模型下 PluginContext.GameRoot 保持安装根语义）。</summary>
     public string GameRoot { get; private set; } = string.Empty;
 
     /// <summary>
@@ -76,10 +76,10 @@ public sealed class PluginCatalog
     /// <summary>
     /// 阶段一：发现并加载插件（必须在 DI <c>Build()</c> 之前调用）。
     /// </summary>
-    /// <param name="gameRoot">游戏根目录（插件目录位于其 <c>Plugins/</c> 下）。</param>
+    /// <param name="gameRoot">安装根目录（插件目录位于其 <c>Plugins/</c> 下，配置在 <c>Resources/</c> 下）。</param>
     public void Discover(string gameRoot)
     {
-        // SafePath 对空/空白输入返回 null（游戏根未定位时），此处归一为空串避免下游 NRE
+        // SafePath 对空/空白输入返回 null（安装根未定位时），此处归一为空串避免下游 NRE
         GameRoot = SafePath.CombineDirectoryPath(gameRoot) ?? string.Empty;
         if (GameRoot.Length == 0)
             return;
@@ -87,7 +87,7 @@ public sealed class PluginCatalog
         try
         {
             string defsPath = SafePath.CombineFilePath(
-                GameRoot, ProgramConstants.BASE_RESOURCE_PATH, ClientConfiguration.CLIENT_DEFS);
+                ProgramConstants.GetBaseResourcePath(), ClientConfiguration.CLIENT_DEFS);
             if (!File.Exists(defsPath))
                 return;
 

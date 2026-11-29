@@ -62,7 +62,7 @@ internal static class GameAssetIcons
             foreach (string[] dir in directories)
             {
                 string relative = SafePath.CombineFilePath([.. dir, file]);
-                if (SafePath.GetFile(ProgramConstants.GamePath, relative).Exists)
+                if (SafePath.GetFile(ProgramConstants.InstallPath, relative).Exists)
                     return server.MapUrl(relative);
             }
         }

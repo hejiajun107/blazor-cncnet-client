@@ -47,16 +47,32 @@ namespace CnCNetClient.Core
             }
         }
 
+        /// <summary>
+        /// 兼容入口：客户端设置取自安装根、游戏设置取自游戏内容根（旧布局下两者相同）。
+        /// </summary>
         public static void Initialize(string userIniFileName)
+        {
+            Initialize(
+                SafePath.CombineFilePath(ProgramConstants.InstallPath, userIniFileName),
+                SafePath.CombineFilePath(ProgramConstants.GamePath, GetGameSettingsIniName(userIniFileName)),
+                userIniFileName);
+        }
+
+        /// <summary>
+        /// 初始化用户设置（三根模型，docs/game-dir-layout-plan.md §5.3）：
+        /// <paramref name="clientSettingsPath"/> 为客户端专有设置（<c>InstallPath\ClientSettings.ini</c>），
+        /// <paramref name="gameSettingsPath"/> 为游戏自身 INI（<c>GamePath\RA2MD.ini</c>）。
+        /// </summary>
+        public static void Initialize(string clientSettingsPath, string gameSettingsPath, string userIniFileName)
         {
             if (_instance != null)
                 throw new InvalidOperationException("UserINISettings has already been initialized!");
 
-            var userIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GamePath, userIniFileName));
+            var userIni = new IniFile(clientSettingsPath);
 
             // 游戏侧参数（分辨率/音量/滚屏/速度/难度）以游戏自身 INI 为准（YR 即 RA2MD.ini，
             // 也是 gamemd 实际读取的文件），与官方 CnCNet 客户端共用，避免双方各存一份互相覆盖。
-            var gameIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GamePath, GetGameSettingsIniName(userIniFileName)));
+            var gameIni = new IniFile(gameSettingsPath);
 
             string userDefaultIniFilePath = SafePath.CombineFilePath(ProgramConstants.GetResourcePath(), "UserDefaults.ini");
 

@@ -46,7 +46,8 @@ namespace CnCNetClient.Core.Statistics
 
             Statistics.Clear();
 
-            FileInfo oldScoreFileInfo = SafePath.GetFile(gamePath, OLD_SCORE_FILE_PATH);
+            // 旧版 dscore.dat 一直放在游戏根下，属游戏侧遗留文件。
+            FileInfo oldScoreFileInfo = SafePath.GetFile(ProgramConstants.GamePath, OLD_SCORE_FILE_PATH);
             bool resave = ReadFile(oldScoreFileInfo.FullName);
             bool resaveNew = ReadFile(scoreFileInfo.FullName);
 
@@ -323,7 +324,7 @@ namespace CnCNetClient.Core.Statistics
                 GameAdded?.Invoke(this, EventArgs.Empty);
             }
 
-            FileInfo scoreFileInfo = SafePath.GetFile(ProgramConstants.GamePath, SCORE_FILE_PATH);
+            FileInfo scoreFileInfo = SafePath.GetFile(ProgramConstants.InstallPath, SCORE_FILE_PATH);
 
             if (!scoreFileInfo.Exists)
             {
@@ -348,7 +349,7 @@ namespace CnCNetClient.Core.Statistics
         {
             Logger.Log("Creating empty statistics file.");
 
-            using StreamWriter sw = new StreamWriter(SafePath.GetFile(ProgramConstants.GamePath, SCORE_FILE_PATH).Create());
+            using StreamWriter sw = new StreamWriter(SafePath.GetFile(ProgramConstants.InstallPath, SCORE_FILE_PATH).Create());
             sw.Write(VERSION);
         }
 
@@ -357,7 +358,7 @@ namespace CnCNetClient.Core.Statistics
         /// </summary>
         public void SaveDatabase()
         {
-            FileInfo scoreFileInfo = SafePath.GetFile(ProgramConstants.GamePath, SCORE_FILE_PATH);
+            FileInfo scoreFileInfo = SafePath.GetFile(ProgramConstants.InstallPath, SCORE_FILE_PATH);
             SafePath.DeleteFileIfExists(scoreFileInfo.FullName);
             CreateDummyFile();
 

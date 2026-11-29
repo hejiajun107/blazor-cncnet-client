@@ -43,19 +43,19 @@ public class ClientConfigurationTests : IDisposable
     [Fact]
     public void MissingResourcesDirectory_ReportsResourcesNotFoundNotMissingClientDefinitions()
     {
-        // 模拟「Resources 被移走/放错位置」：游戏根下完全没有 Resources。
-        // 旧实现会回退到启动目录并报「Couldn't find ClientDefinitions.ini at <启动目录>\Resources」，
-        // 把「没找到 Resources」误报成「某个固定目录缺文件」（2026-10-19 实际误导）。
+        // 模拟「Resources 被移走/放错位置」：资源根下完全没有 Resources。
+        // 三根模型中 Resources 的位置由 ResourcesPath（固定 InstallPath\Resources）决定，
+        // 因此把 ResourcesPath 指向一个空根来复现资源缺失。
         string emptyRoot = Path.Combine(Path.GetTempPath(), "cncnet-no-res-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(emptyRoot);
 
-        var gamePathField = typeof(ProgramConstants).GetField(
-            nameof(ProgramConstants.GamePath),
+        var resourcesPathField = typeof(ProgramConstants).GetField(
+            nameof(ProgramConstants.ResourcesPath),
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)!;
 
         try
         {
-            gamePathField.SetValue(null, SafePath.CombineDirectoryPath(emptyRoot));
+            resourcesPathField.SetValue(null, SafePath.CombineDirectoryPath(Path.Combine(emptyRoot, "Resources")));
             _env.ResetConfigurationInstance();
 
             // 断言值从 resx 解析结果推导，不在 .cs 里写死译文：
@@ -81,7 +81,7 @@ public class ClientConfigurationTests : IDisposable
                 CultureInfo.CurrentUICulture = new CultureInfo("zh-CN");
                 var ex = Assert.Throws<FileNotFoundException>(() => TestClientConfiguration.CreateFresh());
 
-                string expectedPath = ProgramConstants.GetExpectedResourcesPath(ProgramConstants.StartupPath);
+                string expectedPath = SafePath.CombineDirectoryPath(Path.Combine(emptyRoot, "Resources"));
                 Assert.Equal(string.Format(zhTemplate, expectedPath), ex.Message);
             }
             finally
@@ -91,7 +91,7 @@ public class ClientConfigurationTests : IDisposable
         }
         finally
         {
-            gamePathField.SetValue(null, SafePath.CombineDirectoryPath(_env.GameDir));
+            resourcesPathField.SetValue(null, SafePath.CombineDirectoryPath(_env.ResourceDir));
             _env.ResetConfigurationInstance();
             try { Directory.Delete(emptyRoot, true); } catch { }
         }

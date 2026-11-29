@@ -672,7 +672,7 @@ namespace BlazorCncnetClient.Infrastructure
         {
             try
             {
-                FileInfo settingsFileInfo = SafePath.GetFile(ProgramConstants.GamePath, SETTINGS_PATH);
+                FileInfo settingsFileInfo = SafePath.GetFile(ProgramConstants.InstallPath, SETTINGS_PATH);
 
                 // 先删除旧文件，避免残留多余 AI 玩家（同原版）
                 settingsFileInfo.Delete();
@@ -706,13 +706,13 @@ namespace BlazorCncnetClient.Infrastructure
         /// <summary>加载遭遇战配置；文件不存在或损坏时回退默认配置（人类 + 1 个 Easy AI）。</summary>
         private void LoadSettings()
         {
-            if (!SafePath.GetFile(ProgramConstants.GamePath, SETTINGS_PATH).Exists)
+            if (!SafePath.GetFile(ProgramConstants.InstallPath, SETTINGS_PATH).Exists)
             {
                 InitDefaultSettings();
                 return;
             }
 
-            var ini = new IniFile(SafePath.CombineFilePath(ProgramConstants.GamePath, SETTINGS_PATH));
+            var ini = new IniFile(SafePath.CombineFilePath(ProgramConstants.InstallPath, SETTINGS_PATH));
 
             // 游戏模式：新格式 GameModeMapFilter / 旧格式 GameMode 回退
             string modeName = ini.GetStringValue("Settings", "GameModeMapFilter", string.Empty);

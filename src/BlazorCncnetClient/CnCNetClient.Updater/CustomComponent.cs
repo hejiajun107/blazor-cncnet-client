@@ -189,7 +189,8 @@ public class CustomComponent
             currentDownloadPercentage = -1;
             string uniqueIdForFile;
             string uriString = Updater.CurrentUpdateServerURL + Updater.VERSION_FILE;
-            string finalFileName = SafePath.CombineFilePath(Updater.GamePath, LocalPath);
+            // LocalPath 是相对路径：按归属解析到安装根或游戏内容根。
+            string finalFileName = Updater.ResolvePath(LocalPath);
             string finalFileNameTemp = FormattableString.Invariant($"{finalFileName}_u");
             string versionFileName = SafePath.CombineFilePath(Updater.GamePath, FormattableString.Invariant($"{Updater.VERSION_FILE}_cc"));
             Updater.CreatePath(finalFileName);
@@ -248,7 +249,7 @@ public class CustomComponent
                     filesToCleanup.Add(finalFileNameTemp);
                     string archiveLocalPath = GetArchivePath(LocalPath, info);
                     string archiveLocalPathTemp = FormattableString.Invariant($"{archiveLocalPath}_u");
-                    FileInfo archivePathFileInfo = SafePath.GetFile(Updater.GamePath, archiveLocalPathTemp);
+                    FileInfo archivePathFileInfo = SafePath.GetFile(Updater.ResolvePath(archiveLocalPathTemp));
                     Logger.Log("CustomComponent: Custom component is an archive.");
                     string archiveIdentifier = Updater.GetUniqueIdForFile(archiveLocalPathTemp);
 

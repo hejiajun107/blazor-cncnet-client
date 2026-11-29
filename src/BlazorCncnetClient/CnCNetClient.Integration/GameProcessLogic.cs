@@ -82,11 +82,21 @@ public static class GameProcessLogic
 
         GameProcessStarting?.Invoke();
 
-        if (UserINISettings.Instance.WindowedMode && UseQres && RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        // qres.dat 与 syringe.exe 同性质：属于游戏启动链工具，随游戏内容走。
+        // 旧安装可能把它留在 Resources 下，作为迁移回退；都没有则跳过 QRes 直接启动。
+        string? qresPath = ResolveQresPath();
+
+        if (UserINISettings.Instance.WindowedMode && UseQres && qresPath is null &&
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            Logger.Log("Windowed mode is enabled but qres.dat was not found in the game directory or Resources; launching without QRes.");
+        }
+
+        if (UserINISettings.Instance.WindowedMode && UseQres && RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && qresPath is not null)
         {
             Logger.Log("Windowed mode is enabled - using QRes.");
             Process qresProcess = new Process();
-            qresProcess.StartInfo.FileName = ProgramConstants.QRES_EXECUTABLE;
+            qresProcess.StartInfo.FileName = qresPath;
             qresProcess.StartInfo.UseShellExecute = false;
             // 工作目录设回游戏根目录，避免 QRes 派生的游戏进程在 ClientApp\ 下找不到 spawn.ini
             qresProcess.StartInfo.WorkingDirectory = ProgramConstants.GamePath;
@@ -163,6 +173,23 @@ public static class GameProcessLogic
         GameProcessStarted?.Invoke();
 
         Logger.Log("Waiting for qres.dat or " + gameExecutableName + " to exit.");
+    }
+
+    /// <summary>
+    /// 定位 qres.dat：优先游戏内容根，回退客户端资源根（旧安装把工具放在 Resources 下）。
+    /// 返回 null 表示两处都没有，调用方应跳过 QRes 直接启动游戏。
+    /// </summary>
+    private static string? ResolveQresPath()
+    {
+        string inGameDir = SafePath.CombineFilePath(ProgramConstants.GamePath, ProgramConstants.QRES_EXECUTABLE);
+        if (File.Exists(inGameDir))
+            return inGameDir;
+
+        string inResources = SafePath.CombineFilePath(ProgramConstants.GetResourcePath(), ProgramConstants.QRES_EXECUTABLE);
+        if (File.Exists(inResources))
+            return inResources;
+
+        return null;
     }
 
     private static void Process_Exited(object? sender, EventArgs e)

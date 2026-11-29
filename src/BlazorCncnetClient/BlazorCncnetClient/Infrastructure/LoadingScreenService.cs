@@ -56,8 +56,8 @@ public sealed class LoadingScreenService
         _plugins = plugins;
     }
 
-    /// <summary>游戏根目录（环境就绪后可用）。</summary>
-    public string? RootPath => _env.GamePath;
+    /// <summary>安装根目录（内容服务器根，Resources 仍在根；环境就绪后可用）。</summary>
+    public string? RootPath => _env.InstallPath;
 
     public LoadingScreenConfig Config => _config ??= Load();
 
@@ -68,7 +68,7 @@ public sealed class LoadingScreenService
         if (!_env.IsReady || _env.GamePath is null)
             return ApplyPluginOverride(cfg);
 
-        string defs = SafePath.CombineFilePath(_env.GamePath, ProgramConstants.BASE_RESOURCE_PATH, ClientConfiguration.CLIENT_DEFS);
+        string defs = SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(), ClientConfiguration.CLIENT_DEFS);
         if (!File.Exists(defs))
             return ApplyPluginOverride(cfg);
 
@@ -126,10 +126,7 @@ public sealed class LoadingScreenService
         if (!Path.IsPathRooted(path))
             return path;
 
-        if (_env.GamePath is null)
-            return path;
-
-        string relative = Path.GetRelativePath(_env.GamePath, path);
+        string relative = Path.GetRelativePath(_env.InstallPath, path);
         return relative.StartsWith("..", StringComparison.Ordinal) ? path : relative;
     }
 }

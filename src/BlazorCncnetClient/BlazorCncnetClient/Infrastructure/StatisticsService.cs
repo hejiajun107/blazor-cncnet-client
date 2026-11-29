@@ -86,7 +86,7 @@ public sealed class StatisticsService
     /// <summary>读取统计数据库并初始化筛选/阵营/颜色（原版 Initialize 末尾 ReadStatistics + ListGameModes）。</summary>
     public void Load()
     {
-        _sm.ReadStatistics(ProgramConstants.GamePath);
+        _sm.ReadStatistics(ProgramConstants.InstallPath);
         _sides = ClientConfiguration.Instance.Sides.Split(',')
             .Select(s => (Name: s, UIName: s.L10N($"INI:Sides:{s}"))).ToArray();
         _colors = MultiplayerColor.LoadColors();
@@ -198,7 +198,7 @@ public sealed class StatisticsService
     public void ClearAll()
     {
         _sm.ClearDatabase();
-        _sm.ReadStatistics(ProgramConstants.GamePath);
+        _sm.ReadStatistics(ProgramConstants.InstallPath);
         ListGameModes();
         Refresh();
     }

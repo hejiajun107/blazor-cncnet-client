@@ -105,19 +105,20 @@ public sealed class UpdateService : IDisposable
 
         // 自更新会替换客户端自身的 exe/dll：SecondStageUpdater 在客户端退出后覆盖 Updater\ 下的文件，
         // 完成后按 ClientDefinitions.ini [Settings] LauncherExe 启动安装根下的同名 exe。
-        // 本移植版启动器固定叫 Launcher.exe，模组 ini 常沿用上游旧名（如 WDLauncher.exe），
+        // 本移植版启动器固定叫 Launcher.exe，模组 ini 常沿用旧名（如 WDLauncher.exe），
         // 值对不上就会「更新完成但不再自动重启」，故先做一次契约对齐。
-        EnsureLauncherExeConfigured(_env.GamePath);
+        EnsureLauncherExeConfigured(_env.InstallPath);
 
+        // 三根模型：安装根收客户端/更新元数据，游戏内容根收游戏文件（旧布局下两者相同）。
         Updater.Initialize(
-            _env.GamePath,
-            SafePath.CombineDirectoryPath(_env.GamePath, ProgramConstants.BASE_RESOURCE_PATH),
+            _env.InstallPath,
+            _env.ResourcesPath,
             ClientConfiguration.Instance.SettingsIniName,
             ClientConfiguration.Instance.LocalGame,
-            // 自更新后将重启的第二阶段入口：必须是位于 GamePath 根（安装根）的可执行，
-            // 这样 SecondStageUpdater 才能在 {GamePath}\ 下找到它并拉起。
+            // 自更新后将重启的第二阶段入口：必须位于安装根（与 SecondStageUpdater 的安装根参数一致）。
             // 客户端本体在 ClientApp\ 下，故这里不传客户端自身 exe 名，而传 Launcher（外壳）。
-            LauncherExeName);
+            LauncherExeName,
+            _env.GamePath ?? _env.InstallPath);
 
         WireEvents();
         WireComponentEvents();

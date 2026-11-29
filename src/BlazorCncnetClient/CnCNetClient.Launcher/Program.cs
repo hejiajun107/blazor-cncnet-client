@@ -73,6 +73,10 @@ public static class Program
                 WindowStyle = ProcessWindowStyle.Normal,
             };
 
+            // 只上报自身位置（不解释布局配置）：客户端在 ClientApp 目录名也被改名时仍能定位安装根。
+            // 客户端仍会对 launcher.ini / --game-dir 做权威解析，这里不引入第二份解析逻辑。
+            psi.Environment["CNCNET_INSTALL_ROOT"] = AppContext.BaseDirectory;
+
             // 透传本启动器收到的全部参数；避免 shell 转义，用 ArgumentList（含空格也安全）。
             foreach (string a in args)
                 psi.ArgumentList.Add(a);
