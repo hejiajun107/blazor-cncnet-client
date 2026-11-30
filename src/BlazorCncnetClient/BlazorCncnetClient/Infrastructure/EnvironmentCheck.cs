@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Integration.Resources;
 using CnCNetClient.Tools;
@@ -15,6 +16,8 @@ namespace BlazorCncnetClient.Infrastructure;
 public sealed class EnvironmentCheck
 {
     private readonly IAssetPathProvider _assetPaths;
+    private readonly IPathLayout _paths;
+    private readonly IClientConfiguration _configuration;
 
     /// <summary>可执行文件所在目录（原 <c>ProgramConstants.StartupPath</c> 逻辑）。</summary>
     public string StartupPath { get; }
@@ -43,13 +46,18 @@ public sealed class EnvironmentCheck
     /// <summary>供首页展示的检测信息。</summary>
     public string Message { get; private set; } = UiText.T("Env.Detecting", "Detecting…");
 
-    public EnvironmentCheck(IAssetPathProvider assetPaths)
+    public EnvironmentCheck(
+        IAssetPathProvider assetPaths,
+        IPathLayout paths,
+        IClientConfiguration configuration)
     {
         _assetPaths = assetPaths;
+        _paths = paths;
+        _configuration = configuration;
         StartupPath = SafePath.CombineDirectoryPath(
             new FileInfo(Environment.ProcessPath ?? AppContext.BaseDirectory).Directory!.FullName);
-        InstallPath = ProgramConstants.InstallPath;
-        ResourcesPath = ProgramConstants.ResourcesPath;
+        InstallPath = _paths.InstallPath;
+        ResourcesPath = _paths.ResourcesPath;
     }
 
     /// <summary>
@@ -87,7 +95,7 @@ public sealed class EnvironmentCheck
         // 资源就绪，尝试初始化客户端配置（无 UI 下亦可执行，符合 spec §M1.13）。
         try
         {
-            _ = ClientConfiguration.Instance;
+            _ = _configuration.LocalGame; // 触发 ClientConfiguration 初始化（失败则抛）
             ConfigurationReady = true;
             ApplyGameVersion();
             Message = string.Format(UiText.T("Env.Ready", "Game resources ready: {0}"), GamePath);
@@ -108,7 +116,7 @@ public sealed class EnvironmentCheck
     {
         try
         {
-            if (ClientConfiguration.Instance.ModMode)
+            if (_configuration.ModMode)
             {
                 ProgramConstants.GAME_VERSION = "N/A";
                 return;

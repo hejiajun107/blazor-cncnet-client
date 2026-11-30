@@ -17,7 +17,7 @@ namespace BlazorCncnetClient.Infrastructure
     /// 网络事件已由 CnCNetManager 派发到 UI 线程，此处仅做聚合与缓存。
     /// 房间列表协议迁移自原客户端 GameBroadcastChannel_CTCPReceived。
     /// </summary>
-    public sealed class LobbyService : IDisposable
+    public sealed class LobbyService : ILobbyService, IDisposable
     {
         private const int STALE_GAME_SECONDS = 15;
         private const int CLEANUP_INTERVAL_MS = 5000;

@@ -23,7 +23,7 @@ namespace BlazorCncnetClient.Infrastructure
     /// 协议迁移自原客户端 CnCNetLobby.cs（RandomizeChannelName / _JoinGame）与
     /// CnCNetGameLobby.cs（BroadcastGame / GSETTINGS / GO / PO / OR / R / START）。
     /// </summary>
-    public sealed class GameRoomService : IDisposable
+    public sealed class GameRoomService : IGameRoomService, IDisposable
     {
         private const int INITIAL_GAME_BROADCAST_DELAY_MS = 600;
         private const int GAME_BROADCAST_INTERVAL_MS = 30000; // 原版 30s 一次

@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Core.Extensions;
 using CnCNetClient.Tools;
@@ -37,44 +38,73 @@ public static class GameProcessLogic
     public static bool SingleCoreAffinity { get; set; }
 
     /// <summary>
+    /// 按当前配置生成默认启动参数（供 <see cref="CnCNetClient.Contracts.IGameLauncher"/> 门面与钩子读取/修改）。
+    /// </summary>
+    public static GameLaunchOptions CreateDefaultOptions()
+    {
+        var options = new GameLaunchOptions
+        {
+            WorkingDirectory = ProgramConstants.GamePath,
+            UseQres = UseQres,
+            SingleCoreAffinity = SingleCoreAffinity,
+        };
+
+        OSVersion osVersion = ClientConfiguration.Instance.GetOperatingSystemVersion();
+
+        if (osVersion == OSVersion.UNIX)
+        {
+            options.GameExecutableName = ClientConfiguration.Instance.UnixGameExecutableName;
+        }
+        else
+        {
+            string launcherExecutableName = ClientConfiguration.Instance.GameLauncherExecutableName;
+            if (string.IsNullOrEmpty(launcherExecutableName))
+            {
+                options.GameExecutableName = ClientConfiguration.Instance.GetGameExecutableName();
+            }
+            else
+            {
+                options.GameExecutableName = launcherExecutableName;
+                options.AdditionalExecutableName = "\"" + ClientConfiguration.Instance.GetGameExecutableName() + "\" ";
+            }
+        }
+
+        options.ExtraCommandLineParameters = ClientConfiguration.Instance.ExtraExeCommandLineParameters;
+        return options;
+    }
+
+    /// <summary>
     /// Starts the main game process.
     /// </summary>
-    public static void StartGameProcess()
+    public static void StartGameProcess() => StartGameProcess(CreateDefaultOptions());
+
+    /// <summary>
+    /// Starts the main game process with explicit options (used by the launcher facade/hooks).
+    /// </summary>
+    public static void StartGameProcess(GameLaunchOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+
         Logger.Log("About to launch main game executable.");
 
         // 启动前补齐游戏 INI 里缺失/非法的必需键（分辨率 + [Intro] Play=no），不覆盖已有值：
         // 游戏以 0x0 建屏或播放开场影片都会在 GScreenClass::DoBlit 崩溃（2026-10-19 实测）。
         UserINISettings.Instance.SyncGameSettingsIni();
 
-        OSVersion osVersion = ClientConfiguration.Instance.GetOperatingSystemVersion();
-
-        string gameExecutableName;
-        string additionalExecutableName = string.Empty;
+        string gameExecutableName = options.GameExecutableName;
+        string additionalExecutableName = options.AdditionalExecutableName;
+        string extraCommandLine = options.ExtraCommandLineParameters;
+        bool useQres = options.UseQres;
+        bool singleCoreAffinity = options.SingleCoreAffinity;
+        string workingDirectory = string.IsNullOrWhiteSpace(options.WorkingDirectory)
+            ? ProgramConstants.GamePath
+            : options.WorkingDirectory;
 
         // 文案按当前语言取（原版 Translation.ini 兼容，未命中回退内置 Resx）。
         string errorLaunchingTitle = "Failed to launch game".L10N("Client:UI:Launch.ErrorTitle");
         string errorLaunchingText = ("Failed to launch {0}. Check whether antivirus software blocked CnCNet Client. " +
             "You can also try running the client as administrator.\n\nYou cannot join this match.\n\nReturned error: {1}")
             .L10N("Client:UI:Launch.ErrorText");
-
-        if (osVersion == OSVersion.UNIX)
-        {
-            gameExecutableName = ClientConfiguration.Instance.UnixGameExecutableName;
-        }
-        else
-        {
-            string launcherExecutableName = ClientConfiguration.Instance.GameLauncherExecutableName;
-            if (string.IsNullOrEmpty(launcherExecutableName))
-                gameExecutableName = ClientConfiguration.Instance.GetGameExecutableName();
-            else
-            {
-                gameExecutableName = launcherExecutableName;
-                additionalExecutableName = "\"" + ClientConfiguration.Instance.GetGameExecutableName() + "\" ";
-            }
-        }
-
-        string extraCommandLine = ClientConfiguration.Instance.ExtraExeCommandLineParameters;
 
         SafePath.DeleteFileIfExists(ProgramConstants.GamePath, "DTA.LOG");
         SafePath.DeleteFileIfExists(ProgramConstants.GamePath, "TI.LOG");
@@ -86,25 +116,25 @@ public static class GameProcessLogic
         // 旧安装可能把它留在 Resources 下，作为迁移回退；都没有则跳过 QRes 直接启动。
         string? qresPath = ResolveQresPath();
 
-        if (UserINISettings.Instance.WindowedMode && UseQres && qresPath is null &&
+        if (UserINISettings.Instance.WindowedMode && useQres && qresPath is null &&
             RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             Logger.Log("Windowed mode is enabled but qres.dat was not found in the game directory or Resources; launching without QRes.");
         }
 
-        if (UserINISettings.Instance.WindowedMode && UseQres && RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && qresPath is not null)
+        if (UserINISettings.Instance.WindowedMode && useQres && RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && qresPath is not null)
         {
             Logger.Log("Windowed mode is enabled - using QRes.");
             Process qresProcess = new Process();
             qresProcess.StartInfo.FileName = qresPath;
             qresProcess.StartInfo.UseShellExecute = false;
             // 工作目录设回游戏根目录，避免 QRes 派生的游戏进程在 ClientApp\ 下找不到 spawn.ini
-            qresProcess.StartInfo.WorkingDirectory = ProgramConstants.GamePath;
+            qresProcess.StartInfo.WorkingDirectory = workingDirectory;
 
             if (!string.IsNullOrEmpty(extraCommandLine))
-                qresProcess.StartInfo.Arguments = "c=16 /R " + "\"" + SafePath.CombineFilePath(ProgramConstants.GamePath, gameExecutableName) + "\" " + additionalExecutableName + "-SPAWN " + extraCommandLine;
+                qresProcess.StartInfo.Arguments = "c=16 /R " + "\"" + SafePath.CombineFilePath(workingDirectory, gameExecutableName) + "\" " + additionalExecutableName + "-SPAWN " + extraCommandLine;
             else
-                qresProcess.StartInfo.Arguments = "c=16 /R " + "\"" + SafePath.CombineFilePath(ProgramConstants.GamePath, gameExecutableName) + "\" " + additionalExecutableName + "-SPAWN";
+                qresProcess.StartInfo.Arguments = "c=16 /R " + "\"" + SafePath.CombineFilePath(workingDirectory, gameExecutableName) + "\" " + additionalExecutableName + "-SPAWN";
             qresProcess.EnableRaisingEvents = true;
             qresProcess.Exited += Process_Exited;
             Logger.Log("Launch executable: " + qresProcess.StartInfo.FileName);
@@ -122,7 +152,7 @@ public static class GameProcessLogic
                 return;
             }
 
-            if (Environment.ProcessorCount > 1 && SingleCoreAffinity)
+            if (Environment.ProcessorCount > 1 && singleCoreAffinity)
                 qresProcess.ProcessorAffinity = (IntPtr)2;
         }
         else
@@ -134,7 +164,7 @@ public static class GameProcessLogic
             else
                 arguments = additionalExecutableName + "-SPAWN";
 
-            FileInfo gameFileInfo = SafePath.GetFile(ProgramConstants.GamePath, gameExecutableName);
+            FileInfo gameFileInfo = SafePath.GetFile(workingDirectory, gameExecutableName);
 
             var gameProcess = new Process();
             gameProcess.StartInfo.FileName = gameFileInfo.FullName;
@@ -142,7 +172,7 @@ public static class GameProcessLogic
             gameProcess.StartInfo.UseShellExecute = false;
             // 对齐旧版启动语义：游戏按进程工作目录读 spawn.ini/资源。旧版客户端位于游戏根目录
             // 即 CWD=GamePath；迁移版自包含在 ClientApp\ 子目录，须显式设回游戏根目录，否则找不到 spawn.ini。
-            gameProcess.StartInfo.WorkingDirectory = ProgramConstants.GamePath;
+            gameProcess.StartInfo.WorkingDirectory = workingDirectory;
 
             gameProcess.EnableRaisingEvents = true;
             gameProcess.Exited += Process_Exited;
@@ -164,7 +194,7 @@ public static class GameProcessLogic
             }
 
             if ((RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                && Environment.ProcessorCount > 1 && SingleCoreAffinity)
+                && Environment.ProcessorCount > 1 && singleCoreAffinity)
             {
                 gameProcess.ProcessorAffinity = (IntPtr)2;
             }

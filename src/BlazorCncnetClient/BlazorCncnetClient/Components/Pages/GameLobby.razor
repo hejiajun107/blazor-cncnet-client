@@ -5,7 +5,7 @@
 @using CnCNetClient.Domain.Multiplayer
 @using CnCNetClient.Domain.Multiplayer.CnCNet
 @using SixLabors.ImageSharp.PixelFormats
-@inject GameRoomService Room
+@inject IGameRoomService Room
 @inject GameRoomNavigation NavData
 @inject MapLoader MapLoader
 @inject IJSRuntime JS
@@ -13,7 +13,7 @@
 @inject IThemeProvider ThemeProvider
 @inject MessageBoxService MessageBox
 @inject GameLaunchService GameLauncher
-@inject LobbyService LobbySvc
+@inject ILobbyService LobbySvc
 @inject DiscordPresenceService Discord
 @inject ITranslationService TranslationSvc
 @inject GameContentServer ContentServer

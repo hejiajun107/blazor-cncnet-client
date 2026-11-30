@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Core.Enums;
 using CnCNetClient.Integration;
@@ -24,10 +25,15 @@ public sealed class GameLogCollector : IDisposable
     private DateTime _debugLogLastWriteTime;
     private bool _deletingLogFilesFailed;
 
-    public GameLogCollector()
+    private readonly IPathLayout _paths;
+    private readonly IGameLauncher _launcher;
+
+    public GameLogCollector(IPathLayout paths, IGameLauncher launcher)
     {
-        GameProcessLogic.GameProcessStarting += OnGameProcessStarting;
-        GameProcessLogic.GameProcessExited += OnGameProcessExited;
+        _paths = paths;
+        _launcher = launcher;
+        _launcher.GameProcessStarting += OnGameProcessStarting;
+        _launcher.GameProcessExited += OnGameProcessExited;
     }
 
     private void OnGameProcessStarting()
@@ -40,10 +46,10 @@ public sealed class GameLogCollector : IDisposable
         {
             try
             {
-                SafePath.DeleteFileIfExists(ProgramConstants.GamePath, "EXCEPT.TXT");
+                SafePath.DeleteFileIfExists(_paths.GamePath, "EXCEPT.TXT");
 
                 for (int i = 0; i < 8; i++)
-                    SafePath.DeleteFileIfExists(ProgramConstants.GamePath, "SYNC" + i + ".TXT");
+                    SafePath.DeleteFileIfExists(_paths.GamePath, "SYNC" + i + ".TXT");
 
                 _deletingLogFilesFailed = false;
             }
@@ -72,11 +78,11 @@ public sealed class GameLogCollector : IDisposable
                     bool snapshotCreated = snapshotDirectory != null;
 
                     snapshotDirectory = snapshotDirectory ?? SafePath.CombineDirectoryPath(
-                        ProgramConstants.GamePath, "debug",
+                        _paths.GamePath, "debug",
                         FormattableString.Invariant($"snapshot-{now.ToString("yyyyMMdd-HHmmss")}"));
 
                     bool debugLogModified = false;
-                    FileInfo debugLogFileInfo = SafePath.GetFile(ProgramConstants.GamePath, "debug", "debug.log");
+                    FileInfo debugLogFileInfo = SafePath.GetFile(_paths.GamePath, "debug", "debug.log");
                     DateTime lastWriteTime = new();
 
                     if (debugLogFileInfo.Exists)
@@ -104,10 +110,10 @@ public sealed class GameLogCollector : IDisposable
                         return;
 
                     CopyErrorLog(
-                        SafePath.CombineDirectoryPath(ProgramConstants.ClientUserFilesPath, "GameCrashLogs"),
+                        SafePath.CombineDirectoryPath(_paths.ClientUserFilesPath, "GameCrashLogs"),
                         "EXCEPT.TXT", now);
                     CopySyncErrorLogs(
-                        SafePath.CombineDirectoryPath(ProgramConstants.ClientUserFilesPath, "SyncErrorLogs"), now);
+                        SafePath.CombineDirectoryPath(_paths.ClientUserFilesPath, "SyncErrorLogs"), now);
                 }
             }
             catch (Exception ex)
@@ -124,7 +130,7 @@ public sealed class GameLogCollector : IDisposable
 
         try
         {
-            FileInfo errorLogFileInfo = SafePath.GetFile(ProgramConstants.GamePath, filename);
+            FileInfo errorLogFileInfo = SafePath.GetFile(_paths.GamePath, filename);
 
             if (errorLogFileInfo.Exists)
             {
@@ -160,7 +166,7 @@ public sealed class GameLogCollector : IDisposable
             for (int i = 0; i < 8; i++)
             {
                 string filename = "SYNC" + i + ".TXT";
-                FileInfo syncErrorLogFileInfo = SafePath.GetFile(ProgramConstants.GamePath, filename);
+                FileInfo syncErrorLogFileInfo = SafePath.GetFile(_paths.GamePath, filename);
 
                 if (syncErrorLogFileInfo.Exists)
                 {
@@ -219,7 +225,7 @@ public sealed class GameLogCollector : IDisposable
         try
         {
             directories.AddRange(Directory.GetDirectories(
-                SafePath.CombineDirectoryPath(ProgramConstants.GamePath, "debug"), "snapshot-*"));
+                SafePath.CombineDirectoryPath(_paths.GamePath, "debug"), "snapshot-*"));
         }
         catch { }
 
@@ -232,7 +238,7 @@ public sealed class GameLogCollector : IDisposable
         IEnumerable<FileInfo> files;
         try
         {
-            files = SafePath.GetDirectory(ProgramConstants.GamePath).EnumerateFiles("SCRN*.bmp");
+            files = SafePath.GetDirectory(_paths.GamePath).EnumerateFiles("SCRN*.bmp");
         }
         catch (Exception ex)
         {
@@ -240,7 +246,7 @@ public sealed class GameLogCollector : IDisposable
             return;
         }
 
-        DirectoryInfo screenshotsDirectory = SafePath.GetDirectory(ProgramConstants.GamePath, "Screenshots");
+        DirectoryInfo screenshotsDirectory = SafePath.GetDirectory(_paths.GamePath, "Screenshots");
 
         if (!screenshotsDirectory.Exists)
         {
@@ -280,7 +286,7 @@ public sealed class GameLogCollector : IDisposable
 
     public void Dispose()
     {
-        GameProcessLogic.GameProcessStarting -= OnGameProcessStarting;
-        GameProcessLogic.GameProcessExited -= OnGameProcessExited;
+        _launcher.GameProcessStarting -= OnGameProcessStarting;
+        _launcher.GameProcessExited -= OnGameProcessExited;
     }
 }

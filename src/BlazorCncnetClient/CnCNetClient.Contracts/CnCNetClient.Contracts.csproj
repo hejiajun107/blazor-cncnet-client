@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>CnCNetClient.Contracts</RootNamespace>
+    <AssemblyName>CnCNetClient.Contracts</AssemblyName>
+    <Description>CNCNet Client 服务契约（宿主与插件共享的稳定扩展面；仅接口/事件/只读 POCO）。</Description>
+    <!-- 契约新增接口不改变 PluginApi.CurrentVersion；仅删除/改签名时递增。 -->
+    <Version>1.0.0</Version>
+    <SignAssembly>false</SignAssembly>
+  </PropertyGroup>
+
+  <!-- 只依赖 BCL：不得引用 Core/Domain/Online/Integration/Updater/Blazor 等宿主实现程序集。 -->
+
+</Project>

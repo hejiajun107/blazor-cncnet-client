@@ -15,7 +15,7 @@ namespace BlazorCncnetClient.Infrastructure;
 /// 供设置中心「更新」Tab 与主菜单启动检查使用。
 /// 与原版一致：更新界面在设置窗口的 Updater 面板（Force update）；主菜单仅展示状态/版本。
 /// </summary>
-public sealed class UpdateService : IDisposable
+public sealed class UpdateService : IUpdateService, IDisposable
 {
     /// <summary>外壳启动器可执行文件名（安装根；与 ProgramConstants.LAUNCHER_EXECUTABLE_NAME 共用定义）。</summary>
     private const string LauncherExeName = ProgramConstants.LAUNCHER_EXECUTABLE_NAME;

@@ -31,4 +31,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- 服务契约：与宿主共享同一份 CnCNetClient.Contracts.dll（位于 ClientApp）。
+       PrivateAssets=all 避免把 ProjectReference 写成 nupkg 中不存在的包依赖；
+       插件若要用契约类型，按既有插件文档从 ClientApp 目录引用该 dll 即可。 -->
+  <ItemGroup>
+    <ProjectReference Include="..\CnCNetClient.Contracts\CnCNetClient.Contracts.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
 </Project>

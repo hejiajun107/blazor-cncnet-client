@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\CnCNetClient.Contracts\CnCNetClient.Contracts.csproj" />
     <ProjectReference Include="..\CnCNetClient.Core\CnCNetClient.Core.csproj" />
     <ProjectReference Include="..\CnCNetClient.Tools\CnCNetClient.Tools.csproj" />
   </ItemGroup>

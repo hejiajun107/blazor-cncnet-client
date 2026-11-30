@@ -30,6 +30,7 @@ public sealed class PluginCatalog
     private const string Section = "Plugins";
     private const string PluginIniName = "plugin.ini";
     private const string AbstractionsAssemblyFileName = "CnCNetClient.Plugin.Abstractions.dll";
+    private const string ContractsAssemblyFileName = "CnCNetClient.Contracts.dll";
 
     private readonly List<LoadedPlugin> _plugins = [];
     private readonly List<string> _directories = [];
@@ -325,8 +326,10 @@ public sealed class PluginCatalog
         {
             if (!File.Exists(dll))
                 continue;
-            if (string.Equals(Path.GetFileName(dll), AbstractionsAssemblyFileName, StringComparison.OrdinalIgnoreCase))
-                continue; // 契约程序集只保留宿主一份
+            string fileName = Path.GetFileName(dll);
+            if (string.Equals(fileName, AbstractionsAssemblyFileName, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, ContractsAssemblyFileName, StringComparison.OrdinalIgnoreCase))
+                continue; // 契约程序集只保留宿主一份（插件目录内的副本不参与加载）
 
             try
             {
@@ -359,6 +362,12 @@ public sealed class PluginCatalog
     private Assembly? OnAssemblyResolve(object? sender, ResolveEventArgs args)
     {
         string simpleName = new AssemblyName(args.Name).Name + ".dll";
+
+        // 契约程序集仅宿主一份：即使插件目录自带旧版本也不加载，避免类型身份分裂。
+        if (string.Equals(simpleName, AbstractionsAssemblyFileName, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(simpleName, ContractsAssemblyFileName, StringComparison.OrdinalIgnoreCase))
+            return null;
+
         foreach (string dir in _directories)
         {
             try

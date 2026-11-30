@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Core.Extensions;
 using CnCNetClient.Core.PlatformShim;
@@ -52,6 +53,7 @@ public sealed class ReplayLaunchService : IDisposable
     private readonly CampaignService _campaign;
     private readonly MessageBoxService _messageBox;
     private readonly IDispatcher _dispatcher;
+    private readonly IGameLauncher _launcher;
 
     /// <summary>一次回放播放是否正在启动/运行（过滤游戏进程退出时的无关回调）。</summary>
     private bool _launchInProgress;
@@ -60,13 +62,15 @@ public sealed class ReplayLaunchService : IDisposable
         NavigationManager nav,
         CampaignService campaign,
         MessageBoxService messageBox,
-        IDispatcher dispatcher)
+        IDispatcher dispatcher,
+        IGameLauncher launcher)
     {
         _nav = nav;
         _campaign = campaign;
         _messageBox = messageBox;
         _dispatcher = dispatcher;
-        GameProcessLogic.GameProcessExited += OnGameProcessExited;
+        _launcher = launcher;
+        _launcher.GameProcessExited += OnGameProcessExited;
     }
 
     /// <summary>是否启用回放（ClientDefinitions.ini [Settings] ReplaySupport）。</summary>
@@ -248,7 +252,7 @@ public sealed class ReplayLaunchService : IDisposable
             _nav.NavigateTo("/menu");
 
             PrepareMissionFiles(spawnIni);
-            GameProcessLogic.StartGameProcess();
+            _launcher.StartGameProcess();
 
             return true;
         }
@@ -276,5 +280,5 @@ public sealed class ReplayLaunchService : IDisposable
         });
     }
 
-    public void Dispose() => GameProcessLogic.GameProcessExited -= OnGameProcessExited;
+    public void Dispose() => _launcher.GameProcessExited -= OnGameProcessExited;
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Domain;
 using CnCNetClient.Domain.Multiplayer;
@@ -26,6 +27,7 @@ public sealed class LoadGameService : IDisposable
     private readonly CampaignService _campaign;
     private readonly MessageBoxService _messageBox;
     private readonly IDispatcher _dispatcher;
+    private readonly IGameLauncher _launcher;
 
     /// <summary>一次加载是否正在启动/运行（过滤游戏进程退出时的无关回调）。</summary>
     private bool _launchInProgress;
@@ -34,13 +36,15 @@ public sealed class LoadGameService : IDisposable
         NavigationManager nav,
         CampaignService campaign,
         MessageBoxService messageBox,
-        IDispatcher dispatcher)
+        IDispatcher dispatcher,
+        IGameLauncher launcher)
     {
         _nav = nav;
         _campaign = campaign;
         _messageBox = messageBox;
         _dispatcher = dispatcher;
-        GameProcessLogic.GameProcessExited += OnGameProcessExited;
+        _launcher = launcher;
+        _launcher.GameProcessExited += OnGameProcessExited;
     }
 
     /// <summary>枚举单机存档（按修改时间倒序；无法解析的 .SAV 跳过）。</summary>
@@ -73,7 +77,7 @@ public sealed class LoadGameService : IDisposable
 
             _launchInProgress = true;
             _nav.NavigateTo("/menu");
-            GameProcessLogic.StartGameProcess();
+            _launcher.StartGameProcess();
         }
         catch (Exception ex)
         {
@@ -116,5 +120,5 @@ public sealed class LoadGameService : IDisposable
         });
     }
 
-    public void Dispose() => GameProcessLogic.GameProcessExited -= OnGameProcessExited;
+    public void Dispose() => _launcher.GameProcessExited -= OnGameProcessExited;
 }

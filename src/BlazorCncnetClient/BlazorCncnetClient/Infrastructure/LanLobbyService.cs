@@ -23,7 +23,7 @@ namespace BlazorCncnetClient.Infrastructure;
 /// scoped 注册，进入 /lan/lobby 时 Start，离开时 Stop。
 /// 收到广播消息在监听线程触发，经 <see cref="IDispatcher"/> 调度回 UI 线程。
 /// </summary>
-public sealed class LanLobbyService : IDisposable
+public sealed class LanLobbyService : ILanLobbyService, IDisposable
 {
     private const double ALIVE_MESSAGE_INTERVAL = 5.0;
     private const double INACTIVITY_REMOVE_TIME = 10.0;

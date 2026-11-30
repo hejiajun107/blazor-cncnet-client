@@ -1,4 +1,5 @@
 using System;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Domain;
 using CnCNetClient.Domain.Multiplayer;
@@ -25,6 +26,7 @@ public sealed class SkirmishLaunchService : IDisposable
     private readonly MessageBoxService _messageBox;
     private readonly IDispatcher _dispatcher;
     private readonly ISpawnMapPatcher _spawnMapPatcher;
+    private readonly IGameLauncher _launcher;
 
     /// <summary>一次对局是否正在启动/运行（用于过滤游戏进程退出时的重复/无关回调）。</summary>
     private bool _launchInProgress;
@@ -35,7 +37,8 @@ public sealed class SkirmishLaunchService : IDisposable
         SkirmishService skirmish,
         MessageBoxService messageBox,
         IDispatcher dispatcher,
-        ISpawnMapPatcher spawnMapPatcher)
+        ISpawnMapPatcher spawnMapPatcher,
+        IGameLauncher launcher)
     {
         _window = window;
         _nav = nav;
@@ -43,11 +46,12 @@ public sealed class SkirmishLaunchService : IDisposable
         _messageBox = messageBox;
         _dispatcher = dispatcher;
         _spawnMapPatcher = spawnMapPatcher;
+        _launcher = launcher;
 
         _skirmish.GameStartRequested += OnGameStartRequested;
-        GameProcessLogic.GameProcessStarted += OnGameProcessStarted;
-        GameProcessLogic.GameProcessExited += OnGameProcessExited;
-        GameProcessLogic.GameProcessLaunchFailed += OnGameProcessLaunchFailed;
+        _launcher.GameProcessStarted += OnGameProcessStarted;
+        _launcher.GameProcessExited += OnGameProcessExited;
+        _launcher.GameProcessLaunchFailed += OnGameProcessLaunchFailed;
     }
 
     /// <summary>开始游戏请求（StartGame 校验通过后触发）：生成配置 → 加载页 → 启动游戏。</summary>
@@ -84,7 +88,7 @@ public sealed class SkirmishLaunchService : IDisposable
             _nav.NavigateTo("/skirmish/loading");
 
             // 3. 启动游戏进程（内部触发 GameProcessStarted / GameProcessExited / GameProcessLaunchFailed）
-            GameProcessLogic.StartGameProcess();
+            _launcher.StartGameProcess();
         }
         catch (Exception ex)
         {
@@ -143,8 +147,8 @@ public sealed class SkirmishLaunchService : IDisposable
     public void Dispose()
     {
         _skirmish.GameStartRequested -= OnGameStartRequested;
-        GameProcessLogic.GameProcessStarted -= OnGameProcessStarted;
-        GameProcessLogic.GameProcessExited -= OnGameProcessExited;
-        GameProcessLogic.GameProcessLaunchFailed -= OnGameProcessLaunchFailed;
+        _launcher.GameProcessStarted -= OnGameProcessStarted;
+        _launcher.GameProcessExited -= OnGameProcessExited;
+        _launcher.GameProcessLaunchFailed -= OnGameProcessLaunchFailed;
     }
 }

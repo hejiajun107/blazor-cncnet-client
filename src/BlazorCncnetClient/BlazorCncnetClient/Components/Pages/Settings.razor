@@ -10,11 +10,11 @@
 @using BlazorCncnetClient.Infrastructure.Theme
 @using Microsoft.Extensions.Logging
 @inject SettingsService SettingsSvc
-@inject LobbyService LobbySvc
+@inject ILobbyService LobbySvc
 @inject GameCollection GameCollection
 @inject ITranslationService TranslationSvc
 @inject IThemeProvider ThemeProvider
-@inject UpdateService UpdateSvc
+@inject IUpdateService UpdateSvc
 @inject IServiceProvider Services
 @inject ILogger<Settings> Logger
 @inject NavigationManager Nav
