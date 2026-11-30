@@ -126,7 +126,9 @@ namespace BlazorCncnetClient.Infrastructure
             _allMissions.Clear();
             _uniqueIdToMissions.Clear();
 
-            ParseBattleIni("INI/Battle.ini");
+            if (!ClientConfiguration.Instance.IgnoreBattleIni)
+                ParseBattleIni("INI/Battle.ini");
+
             if (_allMissions.Count == 0)
                 ParseBattleIni("INI/" + ClientConfiguration.Instance.BattleFSFileName);
 

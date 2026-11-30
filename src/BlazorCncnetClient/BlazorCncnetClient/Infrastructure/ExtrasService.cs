@@ -79,15 +79,11 @@ public sealed class ExtrasService
     /// <summary>打开外部 URL（原版 ProcessLauncher.StartShellProcess）。成功返回 null，失败返回错误信息。</summary>
     public string? OpenUrl(string url)
     {
-        try
-        {
-            ProcessLauncher.StartShellProcess(url);
+        // ProcessLauncher 已不再抛异常，用 Try 版本判断并保留"失败返回错误信息"的调用方契约。
+        if (ProcessLauncher.TryStartShellProcess(url))
             return null;
-        }
-        catch (Exception ex)
-        {
-            return ex.Message;
-        }
+
+        return $"Failed to open URL '{url}'.";
     }
 
     /// <summary>关于信息：游戏/客户端名 + 客户端版本（原版 UpdateWindow 语义，去 XNA 展示）。</summary>

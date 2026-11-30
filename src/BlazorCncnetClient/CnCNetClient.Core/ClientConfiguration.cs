@@ -321,6 +321,12 @@ namespace CnCNetClient.Core
 
         public string BattleFSFileName => clientDefinitionsIni.GetStringValue(SETTINGS, "BattleFSFileName", "BattleFS.ini");
 
+        /// <summary>
+        /// 是否忽略 INI\Battle.ini，只读取 <see cref="BattleFSFileName"/>（上游 #1068）。
+        /// 适用于 MOD 将 Battle.ini 用作其他用途的场景；默认 false 保持原行为。
+        /// </summary>
+        public bool IgnoreBattleIni => clientDefinitionsIni.GetBooleanValue(SETTINGS, "IgnoreBattleIni", false);
+
         public string MapEditorExePath => SafePath.CombineFilePath(clientDefinitionsIni.GetStringValue(SETTINGS, "MapEditorExePath", SafePath.CombineFilePath("FinalSun", "FinalSun.exe")));
 
         public string UnixMapEditorExePath => clientDefinitionsIni.GetStringValue(SETTINGS, "UnixMapEditorExePath", Instance.MapEditorExePath);

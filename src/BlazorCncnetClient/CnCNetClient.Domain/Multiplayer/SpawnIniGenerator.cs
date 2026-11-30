@@ -516,14 +516,7 @@ public static class SpawnIniGenerator
         }
 
         // GameOptions.ini [CampaignForcedSpawnIniOptions] 强制选项（同原版）
-        var gameOptionsIni = new IniFile(SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(), ClientConfiguration.GAME_OPTIONS));
-        List<string> forcedKeys = gameOptionsIni.GetSectionKeys("CampaignForcedSpawnIniOptions");
-        if (forcedKeys is not null)
-        {
-            foreach (string key in forcedKeys)
-                spawnIni.SetStringValue("Settings", key,
-                    gameOptionsIni.GetStringValue("CampaignForcedSpawnIniOptions", key, string.Empty));
-        }
+        ApplyCampaignForcedSpawnIniOptions(spawnIni);
 
         // 战役录制回放（原版 CampaignSelector 在写 spawn.ini 时调用 PrepareRecording）
         ReplayManager.PrepareRecording(spawnIni, mission.UntranslatedGUIName);
@@ -548,6 +541,23 @@ public static class SpawnIniGenerator
         }
 
         UserINISettings.Instance.SaveSettings();
+    }
+
+    /// <summary>
+    /// 应用 GameOptions.ini [CampaignForcedSpawnIniOptions] 的强制选项（原版 CampaignSelector.ApplyCampaignForcedSpawnIniOptions）。
+    /// 新建任务与加载存档两条路径共用，避免读档时缺失强制选项。
+    /// </summary>
+    public static void ApplyCampaignForcedSpawnIniOptions(IniFile spawnIni)
+    {
+        var gameOptionsIni = new IniFile(SafePath.CombineFilePath(
+            ProgramConstants.GetBaseResourcePath(), ClientConfiguration.GAME_OPTIONS));
+        List<string> forcedKeys = gameOptionsIni.GetSectionKeys("CampaignForcedSpawnIniOptions");
+        if (forcedKeys is null)
+            return;
+
+        foreach (string key in forcedKeys)
+            spawnIni.SetStringValue("Settings", key,
+                gameOptionsIni.GetStringValue("CampaignForcedSpawnIniOptions", key, string.Empty));
     }
 
     /// <summary>
@@ -585,6 +595,10 @@ public static class SpawnIniGenerator
         }
 
         spawnIni.AddSection(spawnIniSettings);
+
+        // GameOptions.ini [CampaignForcedSpawnIniOptions] 强制选项（读档路径同样需要，见上游 #1061）
+        ApplyCampaignForcedSpawnIniOptions(spawnIni);
+
         spawnIni.WriteIniFile(spawnerSettingsFile.FullName);
 
         // spawnmap.ini：加载存档时游戏以 50×50 全图占位（原版同款写法）
