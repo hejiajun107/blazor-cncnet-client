@@ -28,8 +28,11 @@
         const url = themeUrls[key];
         let link = document.getElementById('ext-theme');
         if (url) {
-            // 外部主题：注入 <link> 覆盖设计 tokens，并清除内置 data-theme 以整体换肤
-            document.documentElement.removeAttribute('data-theme');
+            // 外部主题：注入 <link> 覆盖设计 tokens，并清除内置 data-theme 以整体换肤。
+            // 内置「战场指挥」(ra) 同样走 <link>，但保留 data-theme，便于插件主题继续按
+            // :root[data-theme="ra"] 覆盖变量（原红警样式已从 app.css 移除）。
+            if (key === 'ra') document.documentElement.dataset.theme = key;
+            else document.documentElement.removeAttribute('data-theme');
             if (!link) {
                 link = document.createElement('link');
                 link.id = 'ext-theme';
@@ -37,10 +40,13 @@
                 document.head.appendChild(link);
             }
             link.href = url;
+            // 链接样式生效后再强制重读 CSS 变量，避免 canvas 沿用切换前的调色板
+            link.onload = () => { PAL_THEME = null; };
         } else {
             if (link) link.remove();
             if (key && key !== 'menu') document.documentElement.dataset.theme = key;
             else document.documentElement.removeAttribute('data-theme');
+            PAL_THEME = null;
         }
         try { localStorage.setItem(THEME_KEY, key); } catch (e) { /* 忽略持久化失败 */ }
         // 主题过渡：整体淡入一次（仅 opacity，尊重 reduced-motion）

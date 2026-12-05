@@ -394,11 +394,16 @@ namespace BlazorCncnetClient.Infrastructure
             NotifyChanged();
         }
 
-        /// <summary>频道对应的游戏（用于在大厅频道名旁显示游戏 logo）；通用频道等找不到时返回 null。</summary>
-        public CnCNetGame? GetGameForChannel(Channel channel) =>
-            _gameCollection.GameList.FirstOrDefault(g =>
+        /// <summary>频道对应的游戏（用于在大厅频道名旁显示游戏 logo）；频道为空或通用频道等找不到时返回 null。</summary>
+        public CnCNetGame? GetGameForChannel(Channel? channel)
+        {
+            if (channel is null)
+                return null;
+
+            return _gameCollection.GameList.FirstOrDefault(g =>
                 !string.IsNullOrEmpty(g.ChatChannel) &&
                 string.Equals(g.ChatChannel, channel.ChannelName, StringComparison.OrdinalIgnoreCase));
+        }
 
         /// <summary>向当前频道发送聊天消息；以 / 开头的输入按频道指令处理（M3.9）。</summary>
         public void SendMessage(string text)

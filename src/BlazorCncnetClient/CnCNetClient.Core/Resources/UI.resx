@@ -2339,22 +2339,22 @@ Open the official download page to install it now? (Windows 11 usually ships wit
     <value>InfiniFrameDispatcher has not been initialized (call Initialize on the UI thread).</value>
   </data>
   <data name="Client:UI:Theme.MenuName" xml:space="preserve">
-    <value>Main menu</value>
+    <value>Cyan HUD</value>
   </data>
   <data name="Client:UI:Theme.MenuHint" xml:space="preserve">
     <value>Monochrome teal HUD</value>
   </data>
   <data name="Client:UI:Theme.InnerName" xml:space="preserve">
-    <value>Inner pages</value>
+    <value>Blue HUD</value>
   </data>
   <data name="Client:UI:Theme.InnerHint" xml:space="preserve">
     <value>Blue command deck</value>
   </data>
   <data name="Client:UI:Theme.RaName" xml:space="preserve">
-    <value>Red Alert</value>
+    <value>Battlefield Command</value>
   </data>
   <data name="Client:UI:Theme.RaHint" xml:space="preserve">
-    <value>Classic Red Alert · tactical command</value>
+    <value>Wasteland · industrial terminal</value>
   </data>
   <data name="Client:UI:Launch.ConfigErrorTitle" xml:space="preserve">
     <value>Failed to generate game configuration</value>

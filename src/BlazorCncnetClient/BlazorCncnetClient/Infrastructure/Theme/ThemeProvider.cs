@@ -14,9 +14,9 @@ namespace BlazorCncnetClient.Infrastructure.Theme;
 /// <summary>
 /// 主题提供者默认实现（M4.1：持久化迁移至 settings INI，spec §6.10 方案 A；F1 外部主题目录）。
 /// 内置主题：
-///   · menu  — 幽能星港 · 青单色 HUD（主菜单，app.css :root 默认）
-///   · inner — 幽能星港 · 蓝色指挥台（内页，:root[data-theme="inner"]）
-///   · ra    — 经典 Red Alert 风格（:root[data-theme="ra"]，金×橄榄军绿）
+///   · menu  — 青色 HUD（主菜单，app.css :root 默认）
+///   · inner — 蓝色 HUD（内页，:root[data-theme="inner"]）
+///   · ra    — 战场指挥 · 废土工业终端（随包 css/themes/command.css，按外部主题链路注入）
 /// 外部主题（F1，MOD 可定制）：ClientDefinitions.ini [Themes] 节声明 key=游戏根目录相对主题目录；
 /// 目录约定含 theme.css（覆盖 design tokens 整体换肤，url() 相对资源经 GameContentServer 伺服）
 /// 与可选 theme.ini（[Theme] Name/Hint 中文名）。
@@ -30,6 +30,9 @@ public sealed class ThemeProvider : IThemeProvider
     private const string RESOURCES_DIRECTORY = "Resources";
     private const string DEFAULT_THEME_DIRECTORY = "Resources/ThemeDefault";
 
+    /// <summary>内置「战场指挥」主题的随包 CSS（相对 index.html；版本号用于 WebView 缓存失效）。</summary>
+    private const string COMMAND_THEME_CSS = "css/themes/command.css?v=20261205a";
+
     /// <summary>浏览器可直接播放的音频扩展名（原版 .wma 不被 Chromium 支持，故按此顺序探测同名文件）。</summary>
     private static readonly string[] WEB_AUDIO_EXTENSIONS = [".mp3", ".ogg", ".wav"];
 
@@ -38,7 +41,7 @@ public sealed class ThemeProvider : IThemeProvider
     private static readonly ThemeInfo Inner = new("inner",
         UiText.T("Theme.InnerName", "Inner pages"), UiText.T("Theme.InnerHint", "Blue command deck"));
     private static readonly ThemeInfo Ra = new("ra",
-        UiText.T("Theme.RaName", "Red Alert"), UiText.T("Theme.RaHint", "Classic Red Alert · tactical command"));
+        UiText.T("Theme.RaName", "Battlefield Command"), UiText.T("Theme.RaHint", "Wasteland · industrial terminal"));
 
     private readonly IJSRuntime _js;
     private readonly ILogger<ThemeProvider> _logger;
@@ -79,6 +82,8 @@ public sealed class ThemeProvider : IThemeProvider
 
             // F1：加载外部主题目录（[Themes] 节）并把 CSS 地址表交给前端注入
             LoadExternalThemes();
+            // 内置「战场指挥」（ra）：与外部主题共用 <link> 注入链路，但资源随宿主打包，始终可用
+            _externalCss[Ra.Key] = COMMAND_THEME_CSS;
             // [UI] HiddenThemes：MOD 可隐藏内置主题（menu/inner/ra）或外部主题
             ApplyHiddenThemes();
             await _js.InvokeVoidAsync("cncnet.setThemeUrls", _externalCss);

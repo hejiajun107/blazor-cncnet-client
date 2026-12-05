@@ -65,41 +65,6 @@
   --surface-popup:#0e1b34; --surface-button:#112441;
 }
 
-/* ── 红警主题：经典 Red Alert 指挥风格（data-theme="ra"） ──────────
-   金×橄榄军绿，斜切去角 + 3D 凸出按钮，还原原版 CNCNet 主菜单味 */
-:root[data-theme="ra"]{
-  --cyan:#ffd23f; --cyan-soft:#ffe9a8; --cyan-deep:#5a4a12;
-  --bg-0:#070803; --bg-1:#121406; --panel:rgba(24,27,12,.78);
-  --line:rgba(232,182,76,.38); --text:#fff6da; --dim:#a89f7a;
-  --blue:#9aaf5a; --violet:#b9a24f;
-  --text-2:#d8c78a; --text-3:#7a714a;
-  --gold:#ffd23f; --red:#e0402e; --ok:#9fbf4a;
-  --surface-well:#0d1007; --surface-field:#14170b;
-  --surface-popup:#1b1d0f; --surface-button:#2c2914;
-  --button-primary:linear-gradient(180deg,#4a3f10,#2a2308);
-}
-/* 背景层：金琥珀极光 + 金色网格 */
-:root[data-theme="ra"] .aurora{
-  background:radial-gradient(40% 40% at 22% 28%,rgba(255,210,63,.28),transparent),
-    radial-gradient(45% 45% at 82% 18%,rgba(150,120,30,.35),transparent),
-    radial-gradient(50% 50% at 58% 92%,rgba(120,100,30,.18),transparent)}
-:root[data-theme="ra"] .grid{opacity:.26;
-  background-image:linear-gradient(rgba(232,182,76,.09) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(232,182,76,.09) 1px,transparent 1px)}
-/* 读数数字：金色发光 */
-:root[data-theme="ra"] .ro .v{text-shadow:0 0 14px rgba(255,210,63,.4)}
-/* 菜单按钮：直角 + 3D 凸出（上亮下暗），还原原版按钮质感 */
-:root[data-theme="ra"] .mbtn{clip-path:none;border:1px solid #8a6d2a;
-  background:linear-gradient(180deg,#3a3418,#24200e);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -2px 0 rgba(0,0,0,.4)}
-:root[data-theme="ra"] .mbtn::after{background:linear-gradient(100deg,transparent,rgba(255,210,63,.18),transparent)}
-:root[data-theme="ra"] .mbtn:hover{border-color:var(--gold);
-  box-shadow:0 0 24px rgba(255,210,63,.25),inset 0 1px 0 rgba(255,255,255,.12),inset 0 -2px 0 rgba(0,0,0,.4)}
-:root[data-theme="ra"] .mbtn.primary{background:var(--button-primary);border-color:var(--gold)}
-:root[data-theme="ra"] .mbtn .en{color:#c9b86a}
-:root[data-theme="ra"] .mbtn .ic{border-color:#8a6d2a;background:rgba(255,210,63,.08);color:var(--gold)}
-:root[data-theme="ra"] .mbtn:hover .ic{background:var(--gold);color:#201a06}
-
 /* ── 基础 ─────────────────────────────────────────────────────── */
 *{margin:0;padding:0;box-sizing:border-box}
 html,body{height:100%}
@@ -122,11 +87,6 @@ a,.btn-link{color:var(--cyan)}
   transition:background var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out)}
 *::-webkit-scrollbar-thumb:hover{background:var(--cyan-soft);box-shadow:0 0 12px var(--cyan)}
 *::-webkit-scrollbar-corner{background:rgba(0,0,0,.28)}
-/* 红警主题：金色能量条（变量已随 data-theme="ra" 重定义为金，此处仅补发光色） */
-:root[data-theme="ra"] *{scrollbar-color:var(--gold) rgba(0,0,0,.32)}
-:root[data-theme="ra"] *::-webkit-scrollbar-thumb{box-shadow:inset 0 0 6px rgba(0,0,0,.35),0 0 4px rgba(255,210,63,.28)}
-:root[data-theme="ra"] *::-webkit-scrollbar-thumb:hover{box-shadow:0 0 12px var(--gold)}
-
 /* ── 背景层（MainLayout 全局共享） ─────────────────────────────── */
 #bg-canvas{position:fixed;inset:0;z-index:0;width:100%;height:100%}
 .aurora{position:fixed;inset:-20%;z-index:0;filter:blur(90px);opacity:.5;pointer-events:none;
@@ -197,9 +157,6 @@ a,.btn-link{color:var(--cyan)}
 .hud .hm.hm-out:hover{border-color:var(--red);box-shadow:0 0 10px rgba(255,80,80,.25)}
 .hud .hm.hm-out:hover .en{color:var(--red)}
 .hud .online{color:var(--cyan-soft);font-variant-numeric:tabular-nums}
-:root[data-theme="ra"] .hud-peek{background:linear-gradient(90deg,transparent,var(--gold),transparent)}
-:root[data-theme="ra"] .hud .hm:hover{border-color:var(--gold);color:#fff;box-shadow:0 0 10px rgba(255,210,63,.28)}
-:root[data-theme="ra"] .hud .hm:hover .hm-key{color:var(--gold)}
 
 /* ── 主题切换控件（HUD 顶栏，M2.5） ─────────────────────────── */
 .theme-switch{display:flex;gap:2px;padding:2px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface-well) 55%,transparent)}

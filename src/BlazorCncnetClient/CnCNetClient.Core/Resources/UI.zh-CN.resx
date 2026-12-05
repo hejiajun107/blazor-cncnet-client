@@ -2343,22 +2343,22 @@ CNCNet 客户端的界面由 WebView2 渲染，需要该运行时才能启动。
     <value>InfiniFrameDispatcher 尚未初始化（请在 UI 线程调用 Initialize）。</value>
   </data>
   <data name="Client:UI:Theme.MenuName" xml:space="preserve">
-    <value>主菜单</value>
+    <value>青色HUD</value>
   </data>
   <data name="Client:UI:Theme.MenuHint" xml:space="preserve">
     <value>青单色 HUD</value>
   </data>
   <data name="Client:UI:Theme.InnerName" xml:space="preserve">
-    <value>内页</value>
+    <value>蓝色HUD</value>
   </data>
   <data name="Client:UI:Theme.InnerHint" xml:space="preserve">
     <value>蓝色指挥台</value>
   </data>
   <data name="Client:UI:Theme.RaName" xml:space="preserve">
-    <value>红警</value>
+    <value>战场指挥</value>
   </data>
   <data name="Client:UI:Theme.RaHint" xml:space="preserve">
-    <value>经典 Red Alert · 指挥作战</value>
+    <value>废土工业终端</value>
   </data>
   <data name="Client:UI:Launch.ConfigErrorTitle" xml:space="preserve">
     <value>生成游戏配置出错</value>

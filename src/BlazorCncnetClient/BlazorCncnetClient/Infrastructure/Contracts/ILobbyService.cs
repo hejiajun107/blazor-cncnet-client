@@ -51,7 +51,7 @@ public interface ILobbyService
     void Initialize();
     void Logout();
     void SwitchChannel(Channel channel);
-    CnCNetGame? GetGameForChannel(Channel channel);
+    CnCNetGame? GetGameForChannel(Channel? channel);
     void SendMessage(string text);
     void ExecuteChannelCommand(string text);
     ChannelUser? FindChannelUser(string playerName);

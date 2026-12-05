@@ -35,15 +35,7 @@ else
     <section class="left">
         <div class="logobar">
             <span class="rec"></span>
-            @if (ThemeProvider.Current.Key == "ra")
-            {
-                <span style="color:#ffd23f;letter-spacing:5px">RED ALERT</span>
-                <span class="ver">@UiText.T("MainMenu.LogoTagRa", "// COMMAND & CONQUER")</span>
-            }
-            else
-            {
-                <text>CNC</text><span style="color:#fff">NET</span> <span class="ver">@UiText.T("MainMenu.LogoTag", "// COMMAND VIEW")</span>
-            }
+            <text>CNC</text><span style="color:#fff">NET</span> <span class="ver">@UiText.T("MainMenu.LogoTag", "// COMMAND VIEW")</span>
         </div>
 
         <div class="viewport item-in">
@@ -222,7 +214,7 @@ else
         _menuListOverride = Plugins.TryGetReplacement("page.menu.list", out var menuListType) ? menuListType : null;
         // 视口视频地址需在首帧渲染前确定（OnAfterRenderAsync 里赋值不会触发重渲染）
         _videoUrl = MainMenuVideo.ResolveUrl();
-        // 品牌文案随主题切换刷新（红警 → RED ALERT）
+        // 品牌文案随主题切换刷新
         ThemeProvider.ThemeChanged += OnThemeChanged;
         // 原版 PrivacyNotification：未接受隐私政策前，每次进入主菜单弹底部提示
         _privacyOpen = !UserINISettings.Instance.PrivacyPolicyAccepted.Value;

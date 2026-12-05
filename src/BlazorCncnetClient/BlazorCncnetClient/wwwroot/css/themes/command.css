@@ -1,16 +1,13 @@
 /* ════════════════════════════════════════════════════════════════
-   废土前线工业终端 · 主题包（wasteland）
+   战场指挥 · 废土工业终端（内置主题，key = ra）
    ────────────────────────────────────────────────────────────────
-   走宿主 F1 外部主题机制：注入 <link> 并移除 <html data-theme>，因此只覆盖
-   :root 的 design tokens + 组件结构层，不依赖任何 data-theme 档位。
-   适配宿主：commit 3758be0 的 wwwroot/css/app.css。
+   随客户端 wwwroot 打包，由 ThemeProvider 以 <link> 注入（与外部主题同一条链路），
+   只覆盖 :root 的 design tokens + 组件结构层。
+   适配宿主：wwwroot/css/app.css（原 :root[data-theme="ra"] 红警样式已移除）。
 
    金属表面全部用 CSS + 内联 SVG 噪点实现，无图片、无外部依赖。
    光照假设：冷光从斜上方来 —— 上/左边缘受光，下/右边缘背光。
    磨损只落在边缘、转角与接缝；文字、图标与数据区域保持干净。
-
-   安装：<游戏根>/Resources/Themes/wasteland/{theme.css,theme.ini}
-        + Resources/ClientDefinitions.ini 的 [Themes] 加 wasteland=Themes/wasteland
    ════════════════════════════════════════════════════════════════ */
 
 /* ── 1. 设计变量 ─────────────────────────────────────────────── */

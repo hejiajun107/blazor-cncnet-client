@@ -207,8 +207,8 @@ Style=plugin.css
 | 语义 | `--line`（描边） `--gold` `--red` `--ok` |
 | 字体 | `--font-cn` `--font-orbitron` `--font-rajdhani` |
 
-**⚠️ 关键坑：必须同时覆盖内页 / 红警主题选择器。**
-宿主的主题分三档：`:root`（主菜单）、`:root[data-theme="inner"]`（内页）、`:root[data-theme="ra"]`（红警）。
+**⚠️ 关键坑：必须同时覆盖内页 / 战场指挥主题选择器。**
+宿主的主题分三档：`:root`（青色 HUD）、`:root[data-theme="inner"]`（蓝色 HUD）、`:root[data-theme="ra"]`（战场指挥）。
 后两者带**属性选择器，特异性高于裸 `:root`** —— 只写 `:root{--cyan:…}` 时，
 进入设置 / 大厅等内页会被内置规则压掉，表现为"主菜单变了、内页没变"。
 （F1 的 `[Themes]` 目录没有这个问题：它的加载逻辑是「注入 `<link>` **并移除 `data-theme` 属性**」。）
