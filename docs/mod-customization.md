@@ -63,6 +63,7 @@ Hint=IRON THEME     ; Tooltip 说明（缺省 = 相对目录）
 - **与内置主题重名（menu/inner/ra）的 key 被忽略**（保留内置）。
 - 主题会出现在 HUD 顶栏切换按钮中；主题间仅 opacity 过渡。
 - 切换/持久化与内置主题一致（settings INI 为权威来源）。
+- 完整可复制的外部主题样例（废土前线工业风，含部署说明）见 [samples/ThemeWasteland/](../samples/ThemeWasteland)（免编译）。
 
 ## F1.5 · 控件身份钩子 — CSS 精准定位单个控件
 

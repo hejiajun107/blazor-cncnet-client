@@ -1,6 +1,6 @@
 # 插件样例集
 
-三个样例，代表插件的三档能力。**程序集插件必须编译，纯资源插件不需要** —— 别混淆。
+三个插件样例，代表插件的三档能力；另附一个 F1 外部主题样例。**程序集插件必须编译，纯资源插件不需要** —— 别混淆。
 
 | 目录 | 类型 | 需要编译 | 产物 |
 |---|---|---|---|
@@ -74,6 +74,13 @@ Copy-Item "samples\ThemeDemo\*" "$root\Plugins\theme-demo\" -Force
 - 覆盖 tokens 必须**同时覆盖** `:root` / `:root[data-theme="inner"]` / `:root[data-theme="ra"]`，
   否则内页（设置 / 大厅）不生效；
 - `body::after` 那段只是"注入成功"的可见标记，正式皮肤里请删掉。
+
+## 主题样例 · ThemeWasteland（F1 外部主题）
+
+**无需编译** —— 完整的「废土前线」工业风主题（`theme.css` + `theme.ini`），按
+[mod-customization.md](../docs/mod-customization.md) F1 部署到 `Resources\Themes\wasteland\`，
+并在 `Resources\ClientDefinitions.ini` 追加 `wasteland=Themes/wasteland`；详见
+[ThemeWasteland/README.md](ThemeWasteland/README.md)。
 
 ## 关于构建
 
