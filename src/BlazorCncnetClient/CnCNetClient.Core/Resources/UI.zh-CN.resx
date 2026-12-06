@@ -1121,6 +1121,9 @@
   <data name="Client:UI:Settings.MasterVolume" xml:space="preserve">
     <value>主音量</value>
   </data>
+  <data name="Client:UI:Settings.ButtonHoverVolume" xml:space="preserve">
+    <value>按钮悬停音量</value>
+  </data>
   <data name="Client:UI:Settings.ScoreVolume" xml:space="preserve">
     <value>背景音乐音量</value>
   </data>

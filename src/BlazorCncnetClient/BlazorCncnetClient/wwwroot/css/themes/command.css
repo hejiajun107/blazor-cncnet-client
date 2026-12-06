@@ -625,8 +625,6 @@ input.set-range:focus-visible{box-shadow:inset 1px 1px 3px rgba(0,0,0,.7),0 0 0 
   color:var(--ink-200);font-family:var(--font-mono);letter-spacing:.12em;
 }
 .hud .clock{color:var(--ink-100)}
-.hud .hm .hm-key{font-family:var(--font-mono);color:var(--khaki-500)}
-.hud .hm:hover .hm-key{color:var(--amber-300)}
 .hud-peek{background:linear-gradient(90deg,transparent,var(--steel-200),transparent);opacity:.35}
 .theme-switch{border:1px solid #0f1011;border-color:var(--wl-well-edge);background:var(--graphite-800);box-shadow:var(--wl-well-sh);border-radius:var(--rad)}
 .theme-switch .ts{color:var(--ink-300);border-radius:var(--rad)}
@@ -686,21 +684,19 @@ input.set-range:focus-visible{box-shadow:inset 1px 1px 3px rgba(0,0,0,.7),0 0 0 
 .mbtn::after{content:none}
 /* 入口尺寸分三档：12 个入口必须一屏放下（宿主面板的滚动条是隐藏的，放不下时玩家看不出还有内容）。
    左栏按视口高度封顶，避免主菜单视频区把更新条压到底栏下面。 */
-:root{--lay-left-maxw:min(56%,calc((100vh - 216px) * 1.1088))}
+:root{--lay-left-maxw:min(56%,calc((100vh - 216px) * 1.1088));--menu-label-size:15px}
 .mbtn{padding:7px 14px;margin-bottom:6px}
 .mbtn .ic{width:26px;height:26px;font-size:13px}
-.mbtn .cn{font-size:15px}
 @media(min-height:1040px){
   .mbtn{padding:12px 16px;margin-bottom:9px}
   .mbtn .ic{width:32px;height:32px;font-size:15px}
-  .mbtn .cn{font-size:17px}
+  :root{--menu-label-size:17px}
 }
 @media(max-height:820px){
-  :root{--lay-panel-pad:14px 16px}
+  :root{--lay-panel-pad:14px 16px;--menu-label-size:14px}
   .panel .ph{margin-bottom:8px;padding-bottom:6px}
   .mbtn{padding:5px 12px;margin-bottom:5px}
   .mbtn .ic{width:24px;height:24px;font-size:12px}
-  .mbtn .cn{font-size:14px}
 }
 @media(max-width:920px){:root{--lay-left-maxw:100%}}
 .pf{color:var(--khaki-500);font-family:var(--font-mono)}

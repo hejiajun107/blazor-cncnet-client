@@ -24,6 +24,8 @@
 | 注册自有服务 | 是 | `IPluginContext.Services` |
 | 覆盖宿主扩展点（IRC 服务器选择 / 隧道列表来源 / spawnmap.ini 补丁 / 昵称处理） | 是 | `RegisterServices` 注册同接口实现（后注册者胜，见 §3） |
 | 访问 CnCNet / 游戏服务 | 是 | 组件 `@inject` / `Initialize(IServiceProvider)` |
+| 替换显示页的渲染器控件 | 是 | `ReplaceSlot("settings.control.renderer", …)` 与级联的 `IClientSettingsDraft` |
+| 为单次游戏启动设置环境变量 | 是 | `GameLauncherBase.OnBeforeStart` 中修改 `GameLaunchOptions.EnvironmentVariables` |
 
 **信任模型**：本地目录即信任（不做签名/沙箱）。**无热插拔**：改动后需重启客户端。
 

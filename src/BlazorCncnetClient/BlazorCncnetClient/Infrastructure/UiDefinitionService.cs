@@ -5,7 +5,7 @@ namespace BlazorCncnetClient.Infrastructure;
 
 /// <summary>
 /// UI 扩展配置（F3）：懒读取 ClientDefinitions.ini 的 [UI] 节，MOD 可定制 UI 行为。
-/// 环境未就绪时返回默认值；不存在的键返回默认。为 F1 主题目录/F2 组件覆盖打底。
+/// 在游戏环境检测前即可读取客户端资源；缺失时返回默认值。
 /// </summary>
 public sealed class UiDefinitionService
 {
@@ -19,7 +19,7 @@ public sealed class UiDefinitionService
     /// <summary>安装根目录（Resources 的父目录；环境就绪后可用）。</summary>
     public string? RootPath => _env.InstallPath;
 
-    /// <summary>ClientDefinitions.ini（已缓存；环境未就绪为 null）。</summary>
+    /// <summary>安装目录中的 ClientDefinitions.ini（已缓存；缺失时为 null）。</summary>
     public IniFile? Definitions => EnsureLoaded();
 
     /// <summary>初始主题（settings 未持久化主题时使用；空 = 内置默认「menu」）。</summary>
@@ -149,10 +149,7 @@ public sealed class UiDefinitionService
         if (_defs is not null)
             return _defs;
 
-        if (!_env.IsReady || _env.GamePath is null)
-            return null;
-
-        string path = SafePath.CombineFilePath(ProgramConstants.GetBaseResourcePath(), ClientConfiguration.CLIENT_DEFS);
+        string path = SafePath.CombineFilePath(_env.ResourcesPath, ClientConfiguration.CLIENT_DEFS);
         if (!File.Exists(path))
             return null;
 

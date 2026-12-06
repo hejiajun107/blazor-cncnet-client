@@ -25,6 +25,7 @@
     </div>
 
     <nav class="hud-menu">
+        <button type="button" class="hm" @onclick="GoMainMenu">@UiText.T("Common.BackToMenu", "Back to main menu")</button>
         <button type="button" class="hm" @onclick="GoSkirmish">@UiText.T("TopBar.Skirmish", "Skirmish")<span class="hm-key">F2</span></button>
         <button type="button" class="hm" @onclick="GoOnlineLobby">@UiText.T("TopBar.OnlineLobby", "CnCNet Lobby")<span class="hm-key">F3</span></button>
         <button type="button" class="hm" @onclick="GoPM">@UiText.T("TopBar.Pm", "Messages")<span class="hm-key">F4</span>@if (_pmUnread > 0){<span class="hm-badge">@(_pmUnread > 99 ? "99+" : _pmUnread.ToString())</span>}</button>
@@ -129,6 +130,8 @@
         DateText = DateTime.Now.ToString("yyyy-MM-dd");
     }
 
+    private void GoMainMenu() => Nav.NavigateTo("/menu");
+
     private void GoSkirmish() => Nav.NavigateTo("/skirmish");
 
     private void GoSettings() => Nav.NavigateTo("/settings");
@@ -203,7 +206,7 @@
         CncNet.Disconnect();
         ProgramConstants.PLAYERNAME = "No name";
         _ = JS.InvokeVoidAsync("cncnet.toast", UiText.T("TopBar.Disconnected", "Signed out of CnCNet"));
-        Nav.NavigateTo("/menu");
+        GoMainMenu();
     }
 
     public void Dispose()

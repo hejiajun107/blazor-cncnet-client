@@ -161,11 +161,14 @@ namespace BlazorCncnetClient.Infrastructure
         /// ForcedCheckBoxValues / ForcedDropDownValues 语义：换图后锁定为强制值，地图覆盖模式）。</summary>
         public void ApplyForcedGameOptions() => ForcedGameOptions.Apply(SelectedMap, GameOptions);
 
-        /// <summary>进入 /skirmish 页面时初始化：加载持久化设置（或默认配置）并生成随机种子。</summary>
+        /// <summary>加载遭遇战设置并生成种子；进入页面时同步当前玩家名。</summary>
         public void Initialize()
         {
-            if (IsActive)
+            if (HumanPlayer is { } player)
+            {
+                player.Name = ProgramConstants.PLAYERNAME;
                 return;
+            }
 
             RandomSeed = _random.Next();
             LoadSettings();

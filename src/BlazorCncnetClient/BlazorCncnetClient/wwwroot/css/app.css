@@ -34,6 +34,7 @@
   --font-cn:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
   --font-orbitron:'Orbitron',ui-monospace,monospace;
   --font-rajdhani:'Rajdhani',var(--font-cn);
+  --menu-label-size:17px;
 
   /* ── 布局令牌（options-ini-plan §4.4）：结构性布局集中于此。主题 / 插件只需在 :root
      （或自有 :root[data-theme=...]）覆盖同名令牌即可改布局，无需重编译——外部主题加载时
@@ -70,7 +71,10 @@
 html,body{height:100%}
 html{color-scheme:dark}
 body{font-family:var(--font-cn);background:var(--bg-0);color:var(--text);overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
-app{display:block;height:100vh}
+app{display:block;height:100vh;-webkit-user-select:none;user-select:none}
+app :is(input,textarea,[contenteditable]:not([contenteditable="false"])){
+  -webkit-user-select:text;user-select:text
+}
 a,.btn-link{color:var(--cyan)}
 
 /* ── 主题化滚动条（全局统一，变量驱动自适应各主题；spec §5.4 科幻风） ──
@@ -144,16 +148,16 @@ a,.btn-link{color:var(--cyan)}
 .hud .hm{display:flex;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;
   gap:1px;min-width:88px;white-space:nowrap;
   padding:4px 12px;background:color-mix(in srgb,var(--surface-well) 60%,transparent);border:1px solid var(--line);color:var(--cyan-soft);
-  font-family:var(--font-cn);font-size:13px;letter-spacing:1px;cursor:pointer;
+  cursor:pointer;
   transition:border-color .15s var(--ease-out),color .15s var(--ease-out),box-shadow .15s var(--ease-out)}
-.hud .hm .hm-key{font-family:var(--font-orbitron);font-size:8px;letter-spacing:2px;color:var(--dim)}
+.hud .hm,.mbtn .cn{font-family:var(--font-cn);font-size:var(--menu-label-size);font-weight:700;letter-spacing:2px}
+.hud-menu > .hm .hm-key{display:none}
 .hud .hm:hover{border-color:var(--cyan);color:#fff;box-shadow:0 0 10px color-mix(in srgb,var(--cyan) 25%,transparent)}
 /* 未读私聊角标（顶栏「消息」） */
 .hud .hm{position:relative}
 .hud .hm-badge{position:absolute;top:-7px;right:-7px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;
   background:var(--red);color:#fff;font-family:var(--font-orbitron);font-size:10px;line-height:16px;text-align:center;
   box-shadow:0 0 8px rgba(255,80,80,.55)}
-.hud .hm:hover .hm-key{color:var(--cyan-soft)}
 .hud .hm.hm-out:hover{border-color:var(--red);box-shadow:0 0 10px rgba(255,80,80,.25)}
 .hud .hm.hm-out:hover .en{color:var(--red)}
 .hud .online{color:var(--cyan-soft);font-variant-numeric:tabular-nums}
@@ -172,6 +176,26 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 /* 页面/视图切换：淡入 + 微上移（MainLayout 按路由 @key 触发重放） */
 .page-anim{animation:pageIn var(--t-page) var(--ease-out)}
 @keyframes pageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.shell .page-anim[data-entry-captured]{animation:none}
+
+:root[data-page-transition]{
+  view-transition-name:none;
+  --page-enter-x:42px;
+  --page-exit-x:-42px;
+}
+:root[data-page-transition="back"]{--page-enter-x:-42px;--page-exit-x:42px}
+:root[data-page-transition] .shell{view-transition-name:client-page}
+::view-transition{pointer-events:none}
+::view-transition-group(client-page){animation-duration:var(--t-page)}
+::view-transition-old(client-page),
+::view-transition-new(client-page){
+  animation:var(--t-page) var(--ease-out) both;
+  mix-blend-mode:normal;
+}
+::view-transition-old(client-page){animation-name:clientPageExit}
+::view-transition-new(client-page){animation-name:clientPageEnter}
+@keyframes clientPageExit{to{opacity:0;transform:translateX(var(--page-exit-x))}}
+@keyframes clientPageEnter{from{opacity:0;transform:translateX(var(--page-enter-x))}}
 /* 列表项/卡片入场：滑入 + 淡入（backwards 填充 + 内联 animation-delay 做 stagger） */
 .item-in{animation:itemIn var(--t-item) var(--ease-out) backwards}
 @keyframes itemIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -248,7 +272,6 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 .mbtn .ic{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid var(--line);
   color:var(--cyan);font-size:16px;background:color-mix(in srgb,var(--cyan) 6%,transparent);transition:background var(--t-item) var(--ease-out),color var(--t-item) var(--ease-out),box-shadow var(--t-item) var(--ease-out)}
 .mbtn .txt{flex:1}
-.mbtn .cn{font-size:17px;font-weight:700;letter-spacing:2px}
 .mbtn .en{font-size:10px;color:var(--dim);letter-spacing:2px;text-transform:uppercase;font-family:var(--font-orbitron)}
 .mbtn .go{color:var(--cyan);font-size:20px;opacity:0;transform:translateX(-8px);transition:var(--t-item) var(--ease-out)}
 .mbtn::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--cyan) 18%,transparent),transparent);transform:translateX(-120%);transition:.4s}
@@ -1439,6 +1462,7 @@ input.set-text{width:210px;cursor:text}
     --lay-stage-pad:0 3vw; --lay-stage-gap:24px;
     --lay-left-gap:12px;
     --lay-panel-w:min(400px,42vw); --lay-panel-pad:18px 16px;
+    --menu-label-size:15px;
     --lay-hud-pady:12px; --lay-foot-pady:8px;
     --lay-lobby-pad:60px 14px 44px; --lay-lobby-gap:8px;
     --lay-lobby-cols:minmax(230px,1.15fr) minmax(280px,1.5fr) minmax(160px,.8fr);
@@ -1451,7 +1475,7 @@ input.set-text{width:210px;cursor:text}
   .logobar{font-size:12px}.logobar .ver{font-size:11px}
   .panel .ph{margin-bottom:12px}
   .mbtn{padding:9px 14px;margin-bottom:7px}
-  .mbtn .cn{font-size:15px}.mbtn .ic{width:30px;height:30px;font-size:14px}
+  .mbtn .ic{width:30px;height:30px;font-size:14px}
   /* 大厅紧凑适配 */
   .lobby-top{padding:8px 12px}
   .lt-select{max-width:220px;font-size:11px}
@@ -1500,22 +1524,17 @@ input.set-text{width:210px;cursor:text}
 @media(prefers-reduced-motion:reduce){.splash-bar-fill{animation:none}}
 
 /* ── HUD 顶栏宽度分级：空间不足时逐级隐藏次要读数，避免中间按钮组与两侧信息重叠 ── */
-/* ≤1320：隐藏日期（保留时间）、收紧右侧项间距 */
+/* ≤1320：保留时间和昵称，收紧状态区和按钮的间距 */
 @media(max-width:1320px){
   .hud .sys{gap:16px}
-  .hud .hud-date{display:none}
+  .hud .hud-date,.hud .hud-player-label{display:none}
+  .hud .hud-player b{max-width:110px}
+  .hud .hm{min-width:0;padding:4px 8px}
 }
-/* ≤1200：隐藏按钮快捷键提示、按钮宽度随文字自适应、收紧内边距 */
+/* ≤1200：收紧顶栏与状态区的间距 */
 @media(max-width:1200px){
   .hud{padding:var(--lay-hud-pady) 20px;column-gap:12px}
   .hud .sys{gap:12px}
-  .hud .hm{min-width:0;padding:4px 10px}
-  .hud .hm .hm-key{display:none}
-}
-/* ≤1120：省略「Player」字样，玩家名过长时截断 */
-@media(max-width:1120px){
-  .hud .hud-player-label{display:none}
-  .hud .hud-player b{max-width:110px}
 }
 /* ≤1000：隐藏 BUILD / FPS 读数 */
 @media(max-width:1000px){

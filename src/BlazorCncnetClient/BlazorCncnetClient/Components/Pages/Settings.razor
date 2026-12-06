@@ -1,5 +1,7 @@
 @page "/settings"
 @implements IDisposable
+@implements IClientSettingsDraft
+@using CnCNetClient.Contracts
 @using System.Globalization
 @using CnCNetClient.Core
 @using CnCNetClient.Domain
@@ -10,6 +12,7 @@
 @using BlazorCncnetClient.Infrastructure.Theme
 @using Microsoft.Extensions.Logging
 @inject SettingsService SettingsSvc
+@inject UiSoundService UiSound
 @inject ILobbyService LobbySvc
 @inject GameCollection GameCollection
 @inject ITranslationService TranslationSvc
@@ -111,9 +114,21 @@
 
     /// <summary>M 草稿：尚未提交的设置改动（对齐原版控件值先于 Save 落盘的语义）。</summary>
     private readonly Dictionary<string, object> _draft = new();
+    private readonly Dictionary<(string Section, string Key), string> _pluginDraft = new();
     private bool _saving;
 
-    private bool HasDraft => _draft.Count > 0;
+    private bool HasDraft => _draft.Count > 0 || _pluginDraft.Count > 0;
+
+    string IClientSettingsDraft.GetValue(string section, string key, string fallback) =>
+        _pluginDraft.TryGetValue((section, key), out var value)
+            ? value
+            : SettingsSvc.Ini.GetValue(section, key, fallback);
+
+    void IClientSettingsDraft.SetValue(string section, string key, string value)
+    {
+        _pluginDraft[(section, key)] = value;
+        StateHasChanged();
+    }
 
     protected override void OnInitialized()
     {
@@ -714,6 +729,7 @@
         Double("soundVolume", v => SettingsSvc.Ini.SoundVolume.Value = v);
         Double("scoreVolume", v => SettingsSvc.Ini.ScoreVolume.Value = v);
         Double("voiceVolume", v => SettingsSvc.Ini.VoiceVolume.Value = v);
+        Int("buttonHoverVolume", v => SettingsSvc.Ini.ButtonHoverVolume.Value = v);
         Bool("playMainMenuMusic", v => SettingsSvc.Ini.PlayMainMenuMusic.Value = v);
         Bool("stopMusicOnMenu", v => SettingsSvc.Ini.StopMusicOnMenu.Value = v);
         Bool("messageSound", v => SettingsSvc.Ini.MessageSound.Value = v);
@@ -771,7 +787,11 @@
         _saving = true;
         try
         {
+            foreach (var (key, value) in _pluginDraft)
+                SettingsSvc.Ini.SetValue(key.Section, key.Key, value);
             SettingsSvc.Save();
+            if (_draft.ContainsKey("buttonHoverVolume"))
+                await UiSound.ApplyButtonHoverVolumeAsync();
 
             // 已连接时即时应用「跟随的游戏」变化（原版 Instance_SettingsSaved），无需重连。
             LobbySvc.ApplyFollowedGames();
@@ -783,6 +803,8 @@
                 TranslationSvc.SetLanguage(language);
 
             _draft.Clear();
+
+            _pluginDraft.Clear();
 
             if (restartRequired)
             {
@@ -824,6 +846,8 @@
             return;
 
         _draft.Clear();
+
+        _pluginDraft.Clear();
 
         // 防御：来源页若被记录为设置页自身（历史基址差异），回主菜单，避免在设置页内循环。
         string target = SettingsReturnUri;
@@ -934,27 +958,31 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.forceLowDetail" />
-        @* 游戏渲染器选择（原版 Display 选项卡 render options：按 OS 兼容列表选 ddraw 渲染器，
-            保存时经 DirectDrawWrapperManager.Save 应用配置。资源未就绪时下拉禁用并提示）。 *@
-        <div class="set-row" data-setting="Compatibility:Renderer">
-            <div class="set-info"><span class="set-name">@Ui("Settings.Renderer", "Game renderer")</span><span class="set-hint">@Ui("Settings.RendererHint", "GAME RENDERER · compatibility choice")</span></div>
-            <div class="set-ctl">
-                <select class="set-select" disabled="@(_rendererList.Count == 0)"
-                        value="@CurrentRendererInternalName" @onchange="OnRendererChange">
-                    @if (_rendererList.Count == 0)
-                    {
-                        <option value="">@Ui("Settings.RendererUnavailable", "Unavailable (game resources not ready)")</option>
-                    }
-                    else
-                    {
-                        @foreach (var r in _rendererList)
-                        {
-                            <option value="@r.InternalName">@r.UIName</option>
-                        }
-                    }
-                </select>
-            </div>
-        </div>
+        <CascadingValue Value="@((IClientSettingsDraft)this)" IsFixed="true">
+            <ReplaceableComponent Key="settings.control.renderer">
+                @* 游戏渲染器选择（原版 Display 选项卡 render options：按 OS 兼容列表选 ddraw 渲染器，
+                    保存时经 DirectDrawWrapperManager.Save 应用配置。资源未就绪时下拉禁用并提示）。 *@
+                <div class="set-row" data-setting="Compatibility:Renderer">
+                    <div class="set-info"><span class="set-name">@Ui("Settings.Renderer", "Game renderer")</span><span class="set-hint">@Ui("Settings.RendererHint", "GAME RENDERER · compatibility choice")</span></div>
+                    <div class="set-ctl">
+                        <select class="set-select" disabled="@(_rendererList.Count == 0)"
+                                value="@CurrentRendererInternalName" @onchange="OnRendererChange">
+                            @if (_rendererList.Count == 0)
+                            {
+                                <option value="">@Ui("Settings.RendererUnavailable", "Unavailable (game resources not ready)")</option>
+                            }
+                            else
+                            {
+                                @foreach (var r in _rendererList)
+                                {
+                                    <option value="@r.InternalName">@r.UIName</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                </div>
+            </ReplaceableComponent>
+        </CascadingValue>
         <PluginSlot Key="settings.option.renderer" />
         <PluginSlot Key="page.settings.display" />
         @Extras("display")
@@ -993,6 +1021,18 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.voiceVolume" />
+        <div class="set-row" data-setting="Audio:ButtonHoverVolume">
+            <div class="set-info">
+                <label class="set-name" for="button-hover-volume">@Ui("Settings.ButtonHoverVolume", "Button hover volume")</label>
+            </div>
+            <div class="set-ctl">
+                <input id="button-hover-volume" class="set-range" type="range" min="0" max="100" step="1"
+                       value="@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)"
+                       @oninput="@(e => SetDraftInt("buttonHoverVolume", e))" />
+                <span class="set-val">@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)%</span>
+            </div>
+        </div>
+        <PluginSlot Key="settings.option.buttonHoverVolume" />
         <div class="set-row" data-setting="Audio:PlayMainMenuMusic">
             <div class="set-info"><span class="set-name">@Ui("Settings.MainMenuMusic", "Main menu music")</span></div>
             <div class="set-ctl">

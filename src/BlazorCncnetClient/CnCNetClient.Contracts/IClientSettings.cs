@@ -25,6 +25,9 @@ public interface IClientSettings
     /// <summary>游戏是否窗口化运行。</summary>
     bool WindowedMode { get; set; }
 
+    /// <summary>读取 ClientSettings.ini 中插件持久化的自定义键。</summary>
+    string GetValue(string section, string key, string fallback) => fallback;
+
     /// <summary>把当前设置写回 INI。</summary>
     void Save();
 }

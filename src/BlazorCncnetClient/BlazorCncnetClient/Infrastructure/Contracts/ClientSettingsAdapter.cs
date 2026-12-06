@@ -43,5 +43,7 @@ public sealed class ClientSettingsAdapter : IClientSettings
         set => Ini.WindowedMode.Value = value;
     }
 
+    public string GetValue(string section, string key, string fallback) => Ini.GetValue(section, key, fallback);
+
     public void Save() => Ini.SaveSettings();
 }
