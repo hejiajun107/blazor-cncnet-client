@@ -14,9 +14,6 @@ public sealed class GameLaunchOptions
     /// <summary>追加的命令行参数（来自 ClientDefinitions [Settings] ExtraCommandLineParams 或钩子修改）。</summary>
     public string ExtraCommandLineParameters { get; set; } = string.Empty;
 
-    /// <summary>仅传给此次启动进程的额外环境变量，可覆盖同名继承值。</summary>
-    public Dictionary<string, string> EnvironmentVariables { get; } = new();
-
     /// <summary>游戏进程工作目录。</summary>
     public string WorkingDirectory { get; set; } = string.Empty;
 

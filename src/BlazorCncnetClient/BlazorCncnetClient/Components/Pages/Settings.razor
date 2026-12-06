@@ -1,7 +1,5 @@
 @page "/settings"
 @implements IDisposable
-@implements IClientSettingsDraft
-@using CnCNetClient.Contracts
 @using System.Globalization
 @using CnCNetClient.Core
 @using CnCNetClient.Domain
@@ -114,21 +112,9 @@
 
     /// <summary>M 草稿：尚未提交的设置改动（对齐原版控件值先于 Save 落盘的语义）。</summary>
     private readonly Dictionary<string, object> _draft = new();
-    private readonly Dictionary<(string Section, string Key), string> _pluginDraft = new();
     private bool _saving;
 
-    private bool HasDraft => _draft.Count > 0 || _pluginDraft.Count > 0;
-
-    string IClientSettingsDraft.GetValue(string section, string key, string fallback) =>
-        _pluginDraft.TryGetValue((section, key), out var value)
-            ? value
-            : SettingsSvc.Ini.GetValue(section, key, fallback);
-
-    void IClientSettingsDraft.SetValue(string section, string key, string value)
-    {
-        _pluginDraft[(section, key)] = value;
-        StateHasChanged();
-    }
+    private bool HasDraft => _draft.Count > 0;
 
     protected override void OnInitialized()
     {
@@ -787,8 +773,6 @@
         _saving = true;
         try
         {
-            foreach (var (key, value) in _pluginDraft)
-                SettingsSvc.Ini.SetValue(key.Section, key.Key, value);
             SettingsSvc.Save();
             if (_draft.ContainsKey("buttonHoverVolume"))
                 await UiSound.ApplyButtonHoverVolumeAsync();
@@ -803,8 +787,6 @@
                 TranslationSvc.SetLanguage(language);
 
             _draft.Clear();
-
-            _pluginDraft.Clear();
 
             if (restartRequired)
             {
@@ -846,8 +828,6 @@
             return;
 
         _draft.Clear();
-
-        _pluginDraft.Clear();
 
         // 防御：来源页若被记录为设置页自身（历史基址差异），回主菜单，避免在设置页内循环。
         string target = SettingsReturnUri;
@@ -958,31 +938,27 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.forceLowDetail" />
-        <CascadingValue Value="@((IClientSettingsDraft)this)" IsFixed="true">
-            <ReplaceableComponent Key="settings.control.renderer">
-                @* 游戏渲染器选择（原版 Display 选项卡 render options：按 OS 兼容列表选 ddraw 渲染器，
-                    保存时经 DirectDrawWrapperManager.Save 应用配置。资源未就绪时下拉禁用并提示）。 *@
-                <div class="set-row" data-setting="Compatibility:Renderer">
-                    <div class="set-info"><span class="set-name">@Ui("Settings.Renderer", "Game renderer")</span><span class="set-hint">@Ui("Settings.RendererHint", "GAME RENDERER · compatibility choice")</span></div>
-                    <div class="set-ctl">
-                        <select class="set-select" disabled="@(_rendererList.Count == 0)"
-                                value="@CurrentRendererInternalName" @onchange="OnRendererChange">
-                            @if (_rendererList.Count == 0)
-                            {
-                                <option value="">@Ui("Settings.RendererUnavailable", "Unavailable (game resources not ready)")</option>
-                            }
-                            else
-                            {
-                                @foreach (var r in _rendererList)
-                                {
-                                    <option value="@r.InternalName">@r.UIName</option>
-                                }
-                            }
-                        </select>
-                    </div>
-                </div>
-            </ReplaceableComponent>
-        </CascadingValue>
+        @* 游戏渲染器选择（原版 Display 选项卡 render options：按 OS 兼容列表选 ddraw 渲染器，
+            保存时经 DirectDrawWrapperManager.Save 应用配置。资源未就绪时下拉禁用并提示）。 *@
+        <div class="set-row" data-setting="Compatibility:Renderer">
+            <div class="set-info"><span class="set-name">@Ui("Settings.Renderer", "Game renderer")</span><span class="set-hint">@Ui("Settings.RendererHint", "GAME RENDERER · compatibility choice")</span></div>
+            <div class="set-ctl">
+                <select class="set-select" disabled="@(_rendererList.Count == 0)"
+                        value="@CurrentRendererInternalName" @onchange="OnRendererChange">
+                    @if (_rendererList.Count == 0)
+                    {
+                        <option value="">@Ui("Settings.RendererUnavailable", "Unavailable (game resources not ready)")</option>
+                    }
+                    else
+                    {
+                        @foreach (var r in _rendererList)
+                        {
+                            <option value="@r.InternalName">@r.UIName</option>
+                        }
+                    }
+                </select>
+            </div>
+        </div>
         <PluginSlot Key="settings.option.renderer" />
         <PluginSlot Key="page.settings.display" />
         @Extras("display")

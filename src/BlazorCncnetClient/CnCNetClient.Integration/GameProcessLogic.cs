@@ -130,7 +130,6 @@ public static class GameProcessLogic
             qresProcess.StartInfo.UseShellExecute = false;
             // 工作目录设回游戏根目录，避免 QRes 派生的游戏进程在 ClientApp\ 下找不到 spawn.ini
             qresProcess.StartInfo.WorkingDirectory = workingDirectory;
-            ApplyEnvironment(qresProcess.StartInfo, options);
 
             if (!string.IsNullOrEmpty(extraCommandLine))
                 qresProcess.StartInfo.Arguments = "c=16 /R " + "\"" + SafePath.CombineFilePath(workingDirectory, gameExecutableName) + "\" " + additionalExecutableName + "-SPAWN " + extraCommandLine;
@@ -174,7 +173,6 @@ public static class GameProcessLogic
             // 对齐旧版启动语义：游戏按进程工作目录读 spawn.ini/资源。旧版客户端位于游戏根目录
             // 即 CWD=GamePath；迁移版自包含在 ClientApp\ 子目录，须显式设回游戏根目录，否则找不到 spawn.ini。
             gameProcess.StartInfo.WorkingDirectory = workingDirectory;
-            ApplyEnvironment(gameProcess.StartInfo, options);
 
             gameProcess.EnableRaisingEvents = true;
             gameProcess.Exited += Process_Exited;
@@ -205,12 +203,6 @@ public static class GameProcessLogic
         GameProcessStarted?.Invoke();
 
         Logger.Log("Waiting for qres.dat or " + gameExecutableName + " to exit.");
-    }
-
-    private static void ApplyEnvironment(ProcessStartInfo startInfo, GameLaunchOptions options)
-    {
-        foreach (var (name, value) in options.EnvironmentVariables)
-            startInfo.Environment[name] = value;
     }
 
     /// <summary>
