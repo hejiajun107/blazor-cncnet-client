@@ -1,10 +1,15 @@
 <!DOCTYPE html>
-<html>
+<html data-theme-pending>
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport" />
     <base href="/" />
-    <link href="css/app.css?v=20261205a" rel="stylesheet" />
+    <style>
+        html[data-theme-pending] { background: #080b10; }
+        html[data-theme-pending] body { visibility: hidden; }
+        html[data-theme-pending] #blazor-error-ui { visibility: visible; }
+    </style>
+    <link href="css/app.css?v=20261206b" rel="stylesheet" />
     <link href="BlazorCncnetClient.styles.css" rel="stylesheet" />
 </head>
 <body>
@@ -18,7 +23,7 @@
 
     <!-- 第三方库本地引入（无 CDN）。PixiJS：雷达扫描光效（MainMenu viewport） -->
     <script src="lib/pixi.min.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=20261206a"></script>
     <script src="_framework/blazor.webview.js"></script>
 </body>
 </html>

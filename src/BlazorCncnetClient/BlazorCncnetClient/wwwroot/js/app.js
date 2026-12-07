@@ -24,7 +24,7 @@
     const THEME_KEY = 'cncnet.theme';
     let themeUrls = {}; // F1：外部主题（MOD 主题目录）key → theme.css 的 http URL
     function setThemeUrls(urls) { themeUrls = urls || {}; }
-    function applyTheme(key) {
+    function applyTheme(key, animate = true) {
         const url = themeUrls[key];
         let link = document.getElementById('ext-theme');
         if (url) {
@@ -49,6 +49,7 @@
             PAL_THEME = null;
         }
         try { localStorage.setItem(THEME_KEY, key); } catch (e) { /* 忽略持久化失败 */ }
+        if (!animate) return;
         // 主题过渡：整体淡入一次（仅 opacity，尊重 reduced-motion）
         const b = document.body;
         b.classList.remove('theme-fade');
@@ -58,12 +59,98 @@
     function getTheme() {
         try { return localStorage.getItem(THEME_KEY) || 'menu'; } catch (e) { return 'menu'; }
     }
-    // 主题首帧前回显（M4.1 spec §6.10：localStorage 仅作缓存，正式以 settings INI 为准）：
-    // 在 Blazor 首帧渲染前应用缓存主题，避免启动闪变；首帧后 ThemeProvider 以 INI 校正。
-    (function () {
-        const cached = getTheme();
-        if (cached) document.documentElement.dataset.theme = cached;
-    })();
+    function initializeTheme(key, urls) {
+        setThemeUrls(urls);
+        applyTheme(key, false);
+        const link = document.getElementById('ext-theme');
+        if (!link) return Promise.resolve(true);
+
+        return new Promise(resolve => {
+            const finish = loaded => {
+                clearTimeout(timeout);
+                link.removeEventListener('load', onLoad);
+                link.removeEventListener('error', onError);
+                resolve(loaded);
+            };
+            const onLoad = () => finish(true);
+            const onError = () => finish(false);
+            const timeout = setTimeout(onError, 5000);
+            link.addEventListener('load', onLoad);
+            link.addEventListener('error', onError);
+        });
+    }
+
+    function revealApp() {
+        document.documentElement.removeAttribute('data-theme-pending');
+    }
+
+    let skipPageTransition;
+    function beginPageTransition(path, backwards) {
+        skipPageTransition?.();
+        const root = document.documentElement;
+        const pageSelector = '.shell > [data-client-page]';
+        const outgoing = document.querySelector(pageSelector);
+        if (!outgoing || typeof document.startViewTransition !== 'function' ||
+            root.hasAttribute('data-theme-pending') || document.hidden ||
+            document.querySelector('.msgbox-overlay') ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            return;
+
+        return new Promise(resumeNavigation => {
+            let transition;
+            let finishUpdate;
+            const updated = new Promise(resolve => { finishUpdate = resolve; });
+            const observer = new MutationObserver(() => {
+                const incoming = document.querySelector(pageSelector);
+                if (incoming === outgoing) return;
+                if (incoming?.dataset.clientPage !== path || document.querySelector('.msgbox-overlay')) {
+                    skip();
+                    return;
+                }
+
+                // Capture the new page at full opacity, before its entry animations run.
+                incoming.setAttribute('data-entry-captured', '');
+                incoming.querySelectorAll('.page-anim').forEach(element => {
+                    element.setAttribute('data-entry-captured', '');
+                });
+                finishWaiting();
+            });
+            const timeout = setTimeout(() => skip(), 450);
+            const finishWaiting = () => {
+                observer.disconnect();
+                clearTimeout(timeout);
+                finishUpdate();
+            };
+            const finish = () => {
+                finishWaiting();
+                resumeNavigation();
+                if (skipPageTransition === skip) {
+                    delete root.dataset.pageTransition;
+                    skipPageTransition = undefined;
+                }
+            };
+            const skip = () => {
+                transition?.skipTransition();
+                finish();
+            };
+
+            try {
+                root.dataset.pageTransition = backwards ? 'back' : 'forward';
+                skipPageTransition = skip;
+                transition = document.startViewTransition(() => {
+                    if (skipPageTransition === skip)
+                        observer.observe(document.body, { childList: true, subtree: true });
+                    // Let Blazor navigate once the outgoing page has been captured.
+                    resumeNavigation();
+                    return updated;
+                });
+                void transition.ready.catch(() => {});
+                void transition.finished.then(finish, finish);
+            } catch {
+                finish();
+            }
+        });
+    }
 
     /* ── 插件资源注入（F4：外部插件目录的 css/js，经 GameContentServer 伺服） ────
        与 applyTheme 的 <link> 注入同款链路；幂等：同 key 重复调用只更新 href，
@@ -656,11 +743,16 @@
 
     // ── 界面音效（对齐上游 XNAUI：XNAButton 悬停/点击、CheckBox、DropDown） ──
     // 音频文件与搜索路径由 .NET 侧传入（Resources/button.wav、checkbox.wav、dropdown.wav）。
-    const uiSounds = { urls: {}, volume: 1, ready: false, lastHover: null, cache: {} };
+    const uiSounds = { urls: {}, volume: 1, hoverVolume: 1, ready: false, lastHover: null, cache: {} };
+
+    function uiSoundVolume(name) {
+        return name === 'buttonHover' ? uiSounds.volume * uiSounds.hoverVolume : uiSounds.volume;
+    }
 
     function playUiSound(name) {
-        const url = uiSounds.urls[name];
-        if (!url || uiSounds.volume <= 0) return;
+        const url = uiSounds.urls[name === 'buttonHover' ? 'button' : name];
+        const volume = uiSoundVolume(name);
+        if (!url || volume <= 0) return;
         try {
             let audio = uiSounds.cache[name];
             if (!audio) {
@@ -668,7 +760,7 @@
                 audio.preload = 'auto';
                 uiSounds.cache[name] = audio;
             }
-            audio.volume = uiSounds.volume;
+            audio.volume = volume;
             audio.currentTime = 0;
             const p = audio.play();
             if (p && p.catch) p.catch(() => { /* 自动播放策略限制：静默忽略 */ });
@@ -726,12 +818,13 @@
         // 在同一个按钮内部移动时 pointerover 也会触发，用相关元素过滤
         if (e.relatedTarget && el.contains(e.relatedTarget)) return;
         uiSounds.lastHover = el;
-        playUiSound('button');
+        playUiSound('buttonHover');
     }
 
-    function initUiSounds(urls, volume) {
+    function initUiSounds(urls, volume, hoverVolume) {
         uiSounds.urls = urls || {};
         setUiSoundVolume(volume);
+        setUiHoverVolume(hoverVolume);
         if (uiSounds.ready) return;
         uiSounds.ready = true;
         document.addEventListener('pointerover', uiHoverHandler, true);
@@ -750,10 +843,16 @@
 
     function setUiSoundVolume(volume) {
         uiSounds.volume = typeof volume === 'number' && volume >= 0 ? Math.min(1, volume) : 1;
-        for (const key of Object.keys(uiSounds.cache)) uiSounds.cache[key].volume = uiSounds.volume;
+        for (const key of Object.keys(uiSounds.cache)) uiSounds.cache[key].volume = uiSoundVolume(key);
     }
 
-    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, playUiSound, iconSelectToggle, iconSelectHide };
+    function setUiHoverVolume(volume) {
+        uiSounds.hoverVolume = typeof volume === 'number' && volume >= 0 ? Math.min(1, volume) : 1;
+        const hover = uiSounds.cache.buttonHover;
+        if (hover) hover.volume = uiSoundVolume('buttonHover');
+    }
+
+    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide };
 })();
 
 // ── 回放文件拖放导入（主菜单）─────────────────────────────────

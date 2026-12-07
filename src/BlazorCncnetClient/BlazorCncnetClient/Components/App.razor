@@ -2,26 +2,37 @@
 @using BlazorCncnetClient.Components.Layouts
 @using BlazorCncnetClient.Components.Pages
 @using BlazorCncnetClient.Components.Shared
+@using CnCNetClient.Domain.Multiplayer
+@using Microsoft.Extensions.DependencyInjection
 @inject InfiniFrameDispatcher Dispatcher
 @inject GlobalExceptionHandler GlobalErrors
 @inject GameLogCollector GameLogs
 @inject PluginCatalog Plugins
+@inject IThemeProvider ThemeProvider
+@inject IJSRuntime JS
+@inject IServiceProvider Services
 
-@* F4 插件机制：AdditionalAssemblies 让插件程序集内的 @page 路由自动被发现
-   （路由冲突在 PluginCatalog.DetectRouteConflicts 中告警）。 *@
-<Router AppAssembly="@typeof(Program).Assembly"
-        AdditionalAssemblies="@Plugins.PageAssemblies"
-        NotFoundPage="@typeof(PageNotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
-    </Found>
-</Router>
+@if (_themeReady)
+{
+    @* F4 插件机制：AdditionalAssemblies 让插件程序集内的 @page 路由自动被发现
+       （路由冲突在 PluginCatalog.DetectRouteConflicts 中告警）。 *@
+    <Router AppAssembly="@typeof(Program).Assembly"
+            AdditionalAssemblies="@Plugins.PageAssemblies"
+            NotFoundPage="@typeof(PageNotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+        </Found>
+    </Router>
 
-@* 启动闪屏（M5 2.3 LoadingScreen）：内容取自 ClientDefinitions.ini [LoadingScreen]，
-   可由插件轻量覆盖内容（SetLoadingScreenContent）或整体替换组件（ReplaceSlot "layout.splash"）。 *@
-<ReplaceableComponent Key="layout.splash" />
+    @* 启动闪屏（M5 2.3 LoadingScreen）：内容取自 ClientDefinitions.ini [LoadingScreen]，
+       可由插件轻量覆盖内容（SetLoadingScreenContent）或整体替换组件（ReplaceSlot "layout.splash"）。 *@
+    <ReplaceableComponent Key="layout.splash" />
+}
 
 @code {
+    private bool _themeReady;
+    private bool _themeRevealed;
+
     protected override void OnInitialized()
     {
         // 捕获 UI 线程同步上下文（Blazor 渲染线程），供 IDispatcher 调度回 UI。
@@ -31,5 +42,42 @@
 
         // 2.8 全局异常兜底：注入 DisplayErrorAction（MessageBox 呈现）并订阅进程级未处理异常。
         GlobalErrors.Subscribe();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            var skirmishPreload = PreloadSkirmishAsync();
+            await ThemeProvider.InitializeAsync();
+            await skirmishPreload;
+            _themeReady = true;
+            StateHasChanged();
+        }
+        else if (_themeReady && !_themeRevealed)
+        {
+            _themeRevealed = true;
+            await JS.InvokeVoidAsync("cncnet.revealApp");
+        }
+    }
+
+    private async Task PreloadSkirmishAsync()
+    {
+        try
+        {
+            // Use the WebView scope so the skirmish page reuses this setup.
+            _ = Services.GetRequiredService<ITranslationService>();
+            await Services.GetRequiredService<MapLoader>().LoadMapsAsync();
+            var skirmish = Services.GetRequiredService<SkirmishService>();
+            skirmish.Initialize();
+            _ = MultiplayerColor.LoadColors();
+            if (skirmish.SelectedMap?.Map is { } map)
+                await Services.GetRequiredService<MapPreviewService>()
+                    .GetPreviewUrlAsync(map.SHA1, map.UntranslatedName);
+        }
+        catch (Exception ex)
+        {
+            CnCNetClient.Tools.Logger.Log($"Skirmish startup preload failed: {ex.Message}");
+        }
     }
 }

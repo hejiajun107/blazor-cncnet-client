@@ -21,7 +21,7 @@ namespace BlazorCncnetClient.Infrastructure.Theme;
 /// 目录约定含 theme.css（覆盖 design tokens 整体换肤，url() 相对资源经 GameContentServer 伺服）
 /// 与可选 theme.ini（[Theme] Name/Hint 中文名）。
 /// 持久化：settings INI <c>[MultiPlayer] Theme</c>（原版语义，跨客户端一致）为权威来源；
-/// localStorage（key: cncnet.theme）仅作 WebView 首帧前即时回显缓存（app.js 启动时应用）。
+/// 启动时在挂载界面前读取 INI，并等待主题样式表加载。
 /// </summary>
 public sealed class ThemeProvider : IThemeProvider
 {
@@ -86,26 +86,20 @@ public sealed class ThemeProvider : IThemeProvider
             _externalCss[Ra.Key] = COMMAND_THEME_CSS;
             // [UI] HiddenThemes：MOD 可隐藏内置主题（menu/inner/ra）或外部主题
             ApplyHiddenThemes();
-            await _js.InvokeVoidAsync("cncnet.setThemeUrls", _externalCss);
-
             // 权威来源：settings INI [MultiPlayer] Theme（spec §6.10 方案 A）；
             // 未持久化时回退 ClientDefinitions.ini [UI] DefaultTheme（F3，MOD 可定制默认主题）；
-            // localStorage 仅作首帧前回显缓存，首帧后以 INI 校正。
             var persisted = UserINISettings.Instance.ClientTheme.Value;
             if (string.IsNullOrEmpty(persisted))
                 persisted = _uiDefs.DefaultTheme;
             var theme = Resolve(persisted);
-            // 基线始终是内置 menu 的 CSS 默认值；若 menu 被隐藏，Resolve 已不可能返回 menu，
-            // 因此下面一定会走 ApplyAsync 应用真正可见的主题。
-            _current = Menu;
-            if (theme.Key != Menu.Key)
+            if (!await _js.InvokeAsync<bool>("cncnet.initializeTheme", theme.Key, _externalCss))
             {
-                await ApplyAsync(theme.Key);
+                _logger.LogWarning("启动主题样式加载失败：{Key}，回退默认主题", theme.Key);
+                theme = _themes.FirstOrDefault(t => t.Key == Menu.Key) ?? Menu;
+                await _js.InvokeVoidAsync("cncnet.applyTheme", theme.Key, false);
             }
-            else
-            {
-                _logger.LogInformation("主题初始化：{Key}（默认）", theme.Key);
-            }
+            _current = theme;
+            _logger.LogInformation("主题初始化：{Key}", theme.Key);
         }
         catch (Exception ex)
         {

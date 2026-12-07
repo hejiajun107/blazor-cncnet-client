@@ -10,6 +10,7 @@
 @using BlazorCncnetClient.Infrastructure.Theme
 @using Microsoft.Extensions.Logging
 @inject SettingsService SettingsSvc
+@inject UiSoundService UiSound
 @inject ILobbyService LobbySvc
 @inject GameCollection GameCollection
 @inject ITranslationService TranslationSvc
@@ -714,6 +715,7 @@
         Double("soundVolume", v => SettingsSvc.Ini.SoundVolume.Value = v);
         Double("scoreVolume", v => SettingsSvc.Ini.ScoreVolume.Value = v);
         Double("voiceVolume", v => SettingsSvc.Ini.VoiceVolume.Value = v);
+        Int("buttonHoverVolume", v => SettingsSvc.Ini.ButtonHoverVolume.Value = v);
         Bool("playMainMenuMusic", v => SettingsSvc.Ini.PlayMainMenuMusic.Value = v);
         Bool("stopMusicOnMenu", v => SettingsSvc.Ini.StopMusicOnMenu.Value = v);
         Bool("messageSound", v => SettingsSvc.Ini.MessageSound.Value = v);
@@ -772,6 +774,8 @@
         try
         {
             SettingsSvc.Save();
+            if (_draft.ContainsKey("buttonHoverVolume"))
+                await UiSound.ApplyButtonHoverVolumeAsync();
 
             // 已连接时即时应用「跟随的游戏」变化（原版 Instance_SettingsSaved），无需重连。
             LobbySvc.ApplyFollowedGames();
@@ -993,6 +997,18 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.voiceVolume" />
+        <div class="set-row" data-setting="Audio:ButtonHoverVolume">
+            <div class="set-info">
+                <label class="set-name" for="button-hover-volume">@Ui("Settings.ButtonHoverVolume", "Button hover volume")</label>
+            </div>
+            <div class="set-ctl">
+                <input id="button-hover-volume" class="set-range" type="range" min="0" max="100" step="1"
+                       value="@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)"
+                       @oninput="@(e => SetDraftInt("buttonHoverVolume", e))" />
+                <span class="set-val">@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)%</span>
+            </div>
+        </div>
+        <PluginSlot Key="settings.option.buttonHoverVolume" />
         <div class="set-row" data-setting="Audio:PlayMainMenuMusic">
             <div class="set-info"><span class="set-name">@Ui("Settings.MainMenuMusic", "Main menu music")</span></div>
             <div class="set-ctl">

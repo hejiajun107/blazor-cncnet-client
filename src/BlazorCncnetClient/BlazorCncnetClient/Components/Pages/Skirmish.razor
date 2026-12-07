@@ -626,7 +626,6 @@ else
         if (_sides.Length == 0)
             _sides = new[] { "GDI", "Nod", "Allies", "Soviet" };
 
-        Svc.Changed += OnChanged;
         ThemeProvider.ThemeChanged += OnThemeChanged;
         MapLoader.MapLoadingComplete += OnMapLoadingComplete;
         TranslationSvc.LanguageChanged += OnLanguageChanged;
@@ -634,6 +633,8 @@ else
         ContentServer.Start(ProgramConstants.InstallPath);
         RefreshMaps();
         Svc.Initialize();
+        Svc.Changed += OnChanged;
+        OnChanged();
     }
 
     private static List<ColorOption> LoadColorsSafe()

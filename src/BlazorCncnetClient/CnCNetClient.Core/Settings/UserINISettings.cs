@@ -231,6 +231,7 @@ namespace CnCNetClient.Core
             VoiceVolume = new DoubleSetting(gameIni, AUDIO, "VoiceVolume", 0.7);
             IsScoreShuffle = new BoolSetting(gameIni, AUDIO, "IsScoreShuffle", true);
             ClientVolume = new DoubleSetting(iniFile, AUDIO, "ClientVolume", 1.0);
+            ButtonHoverVolume = new IntRangeSetting(iniFile, AUDIO, "ButtonHoverVolume", 30, 0, 100);
             PlayMainMenuMusic = new BoolSetting(iniFile, AUDIO, "PlayMainMenuMusic", true);
             StopMusicOnMenu = new BoolSetting(iniFile, AUDIO, "StopMusicOnMenu", true);
             StopGameLobbyMessageAudio = new BoolSetting(iniFile, AUDIO, "StopGameLobbyMessageAudio", true);
@@ -347,6 +348,7 @@ namespace CnCNetClient.Core
         public DoubleSetting VoiceVolume { get; private set; }
         public BoolSetting IsScoreShuffle { get; private set; }
         public DoubleSetting ClientVolume { get; private set; }
+        public IntRangeSetting ButtonHoverVolume { get; private set; }
         public BoolSetting PlayMainMenuMusic { get; private set; }
         public BoolSetting StopMusicOnMenu { get; private set; }
         public BoolSetting StopGameLobbyMessageAudio { get; private set; }

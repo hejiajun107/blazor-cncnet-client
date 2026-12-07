@@ -11,7 +11,7 @@ namespace BlazorCncnetClient.Infrastructure
 {
     /// <summary>
     /// 界面音效服务（对齐上游 Rampastring <c>EnhancedSoundEffect</c>）：集中解析 Resources 根目录下的
-    /// 音效 URL、统一音量（[Audio] ClientVolume），并按 [Audio] Sound*Cooldown 对同类音效做重复播放冷却。
+    /// 音效 URL、统一音量以及按钮悬停音量，并按 [Audio] Sound*Cooldown 对同类音效做重复播放冷却。
     /// 按钮/复选框/下拉框音效由前端全局事件委托播放，房间/大厅事件音效由页面订阅各服务的
     /// <c>UiSoundRequested</c> 后调用 <see cref="Play(string)"/>。
     /// </summary>
@@ -71,9 +71,13 @@ namespace BlazorCncnetClient.Infrastructure
                 }
             }
 
-            double volume = UserINISettings.Instance.ClientVolume.Value;
-            await _js.InvokeVoidAsync("cncnet.initUiSounds", urls, Math.Clamp(volume, 0.0, 1.0));
+            var settings = UserINISettings.Instance;
+            double volume = Math.Clamp(settings.ClientVolume.Value, 0.0, 1.0);
+            await _js.InvokeVoidAsync("cncnet.initUiSounds", urls, volume, settings.ButtonHoverVolume.Value / 100.0);
         }
+
+        public ValueTask ApplyButtonHoverVolumeAsync() =>
+            _js.InvokeVoidAsync("cncnet.setUiHoverVolume", UserINISettings.Instance.ButtonHoverVolume.Value / 100.0);
 
         /// <summary>播放指定音效（按冷却窗口去重；无文件/音量 0/JS 失败时静默跳过）。</summary>
         public async Task PlayAsync(string name)

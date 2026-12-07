@@ -22,8 +22,7 @@
 <ReplaceableComponent Key="layout.background" />
 
 <div class="shell">
-    <!-- 页面切换过渡：@key 随路由变化强制重放 fade-slide（动效 tokens，spec §5.5） -->
-    <div class="page-anim" @key="Nav.Uri">
+    <div class="page-anim" data-client-page="@GetPagePath(Nav.Uri)" @key="Nav.Uri">
         <CascadingValue Name="SettingsReturnUri" Value="@_settingsReturnUri">
             @Body
         </CascadingValue>
@@ -50,6 +49,9 @@
 
 @code {
     private string _settingsReturnUri = "/menu";
+    private IDisposable? _pageNavigationRegistration;
+    private string _currentPagePath = "/";
+    private string? _previousPagePath;
 
     /// <summary>文案查表（Resx / 原版 Translation.ini），缺失时用英文原文兜底。</summary>
     private static string T(string key, string fallback) => UiText.T(key, fallback);
@@ -72,6 +74,7 @@
         TranslationSvc.LanguageChanged += OnLanguageChanged;
         // 主菜单音乐跟随路由：离开游戏房间恢复，进入游戏房间按 StopMusicOnMenu 停止
         RememberSettingsReturnUri(Nav.Uri);
+        _currentPagePath = GetPagePath(Nav.Uri);
         Nav.LocationChanged += OnLocationChanged;
     }
 
@@ -79,8 +82,7 @@
     {
         if (firstRender)
         {
-            // 主题系统：加载持久化主题并应用（M2.5）
-            await ThemeProvider.InitializeAsync();
+            _pageNavigationRegistration = Nav.RegisterLocationChangingHandler(BeginPageTransitionAsync);
             // 主菜单音乐（原版 [General] MainMenuTheme，贯穿客户端各页面播放）
             await SyncMenuMusicAsync();
             // 界面音效（原版 XNAUI 按钮/复选框/下拉框 + 房间/大厅事件音效）
@@ -108,8 +110,45 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        string path = GetPagePath(e.Location);
+        if (path != _currentPagePath)
+        {
+            _previousPagePath = _currentPagePath;
+            _currentPagePath = path;
+        }
         RememberSettingsReturnUri(e.Location);
         _ = InvokeAsync(SyncMenuMusicAsync);
+    }
+
+    private string GetPagePath(string location)
+        => "/" + Nav.ToBaseRelativePath(location).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+
+    private async ValueTask BeginPageTransitionAsync(LocationChangingContext context)
+    {
+        string target = Nav.ToAbsoluteUri(context.TargetLocation).AbsoluteUri;
+        if (!target.StartsWith(Nav.BaseUri, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        string from = GetPagePath(Nav.Uri);
+        string to = GetPagePath(target);
+        if (from == to || from == "/" || to == "/"
+            || from.EndsWith("/loading", StringComparison.Ordinal)
+            || to.EndsWith("/loading", StringComparison.Ordinal))
+            return;
+
+        bool backwards = to == "/menu" || to == _previousPagePath;
+        try
+        {
+            await JS.InvokeVoidAsync("cncnet.beginPageTransition", context.CancellationToken, to, backwards);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer navigation can replace this one while the old page is captured.
+        }
+        catch (JSException)
+        {
+            // Navigation can still proceed if the WebView cannot start a transition.
+        }
     }
 
     private void RememberSettingsReturnUri(string location)
@@ -194,6 +233,7 @@
 
     public void Dispose()
     {
+        _pageNavigationRegistration?.Dispose();
         ThemeProvider.ThemeChanged -= OnThemeChanged;
         Mon.StateChanged -= OnMonStateChanged;
         Mon.Notification -= OnMonNotification;
