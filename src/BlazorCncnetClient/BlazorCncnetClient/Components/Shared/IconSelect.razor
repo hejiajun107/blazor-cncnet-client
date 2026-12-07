@@ -2,7 +2,8 @@
 
 @* 自绘下拉：原生 <select>/<option> 只能显示文本与背景色，无法放图标；
    这里用按钮 + 列表复刻原版 CnCNet 下拉项（阵营图标 / 随机图标 / 颜色色块）。
-   列表常驻 DOM、以 popover="manual" 挂到 top layer，避免被面板的 overflow/backdrop-filter 裁剪。 *@
+   列表用 popover="manual" 挂到 top layer，避免被面板的 overflow/backdrop-filter 裁剪；
+   选项在第一次展开时才渲染（遭遇战页有十几个下拉，常驻渲染会让首屏 DOM 多出上千节点）。 *@
 <div class="icon-sel" @onclick:stopPropagation="true">
     <button type="button" class="gl-select icon-sel-btn @CssClass" disabled="@Disabled"
             @ref="_trigger" @onclick="Toggle">
@@ -22,19 +23,22 @@
     </button>
 
     <div class="icon-sel-list" popover="manual" @ref="_list">
-        @foreach (IconSelectItem item in Items)
+        @if (_materialized)
         {
-            <button type="button" class="icon-sel-item @(item.Value == Value ? "sel" : string.Empty)" @onclick="() => Choose(item)">
-                @if (!string.IsNullOrEmpty(item.IconUrl))
-                {
-                    <img class="icon-sel-ic" src="@item.IconUrl" alt="" onerror="this.style.display='none'" />
-                }
-                else if (!string.IsNullOrEmpty(item.Swatch))
-                {
-                    <span class="icon-sel-swatch" style="background:@item.Swatch"></span>
-                }
-                <span class="icon-sel-text">@item.Label</span>
-            </button>
+            @foreach (IconSelectItem item in Items)
+            {
+                <button type="button" class="icon-sel-item @(item.Value == Value ? "sel" : string.Empty)" @onclick="() => Choose(item)">
+                    @if (!string.IsNullOrEmpty(item.IconUrl))
+                    {
+                        <img class="icon-sel-ic" src="@item.IconUrl" alt="" onerror="this.style.display='none'" />
+                    }
+                    else if (!string.IsNullOrEmpty(item.Swatch))
+                    {
+                        <span class="icon-sel-swatch" style="background:@item.Swatch"></span>
+                    }
+                    <span class="icon-sel-text">@item.Label</span>
+                </button>
+            }
         }
     </div>
 </div>
@@ -54,6 +58,10 @@
     private ElementReference _trigger;
     private ElementReference _list;
 
+    /// <summary>列表项是否已渲染（首次展开时才生成，降低首屏 DOM 节点数）。</summary>
+    private bool _materialized;
+    private bool _pendingOpen;
+
     /// <summary>当前值对应的项；值不在列表时退回第一项，避免按钮空白。</summary>
     private IconSelectItem? SelectedItem => Items.FirstOrDefault(i => i.Value == Value) ?? Items.FirstOrDefault();
 
@@ -62,6 +70,14 @@
     {
         if (Disabled)
             return;
+        if (!_materialized)
+        {
+            // 首次展开：先渲染选项，等 DOM 提交后再交给 JS 打开定位。
+            _materialized = true;
+            _pendingOpen = true;
+            StateHasChanged();
+            return;
+        }
         try
         {
             await JS.InvokeVoidAsync("cncnet.iconSelectToggle", _trigger, _list);
@@ -69,6 +85,21 @@
         catch
         {
             // JS 不可用（预渲染等）时忽略，不影响其它交互
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_pendingOpen)
+            return;
+        _pendingOpen = false;
+        try
+        {
+            await JS.InvokeVoidAsync("cncnet.iconSelectToggle", _trigger, _list);
+        }
+        catch
+        {
+            // 同上
         }
     }
 

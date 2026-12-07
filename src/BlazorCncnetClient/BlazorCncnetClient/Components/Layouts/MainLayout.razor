@@ -10,6 +10,7 @@
 @inject ITranslationService TranslationSvc
 @inject UiSoundService UiSound
 @inject BlazorCncnetClient.Infrastructure.ILobbyService LobbySvc
+@inject BlazorCncnetClient.Infrastructure.LoadingScreenService Loading
 
 <!-- HUD 顶栏（全局，TopBar 通用组件，spec §5.3；状态灯/文本由 ConnectionMonitor 驱动，M3.10）。
      主题切换已移至设置页（Settings.razor），此处仅保留版本/帧率读数 -->
@@ -22,7 +23,7 @@
 <ReplaceableComponent Key="layout.background" />
 
 <div class="shell">
-    <div class="page-anim" data-client-page="@GetPagePath(Nav.Uri)" @key="Nav.Uri">
+    <div class="page-anim @(GetPagePath(Nav.Uri) == "/skirmish" ? "page-slide-pending" : "")" data-client-page="@GetPagePath(Nav.Uri)" @key="Nav.Uri">
         <CascadingValue Name="SettingsReturnUri" Value="@_settingsReturnUri">
             @Body
         </CascadingValue>
@@ -125,6 +126,10 @@
 
     private async ValueTask BeginPageTransitionAsync(LocationChangingContext context)
     {
+        // 启动预热导航对用户不可见，不需要也不应该播放页面过渡。
+        if (Loading.IsWarmingUp)
+            return;
+
         string target = Nav.ToAbsoluteUri(context.TargetLocation).AbsoluteUri;
         if (!target.StartsWith(Nav.BaseUri, StringComparison.OrdinalIgnoreCase))
             return;
@@ -134,6 +139,11 @@
         if (from == to || from == "/" || to == "/"
             || from.EndsWith("/loading", StringComparison.Ordinal)
             || to.EndsWith("/loading", StringComparison.Ordinal))
+            return;
+
+        // 遭遇战页内容重，View Transition 会把整页栅格化成快照，动画期间明显掉帧。
+        // 该页跳过快照，改用纯 transform 的页内滑入（.page-slide，无透明度变化 → 不黑闪、不栅格化截图）。
+        if (from == "/skirmish" || to == "/skirmish")
             return;
 
         bool backwards = to == "/menu" || to == _previousPagePath;
@@ -176,6 +186,10 @@
     /// </summary>
     private async Task SyncMenuMusicAsync()
     {
+        // 预热导航期间保持现有音乐状态，避免启动闪屏阶段出现播放/停止的抖动。
+        if (Loading.IsWarmingUp)
+            return;
+
         try
         {
             if (!UserINISettings.Instance.PlayMainMenuMusic.Value

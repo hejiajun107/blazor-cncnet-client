@@ -74,7 +74,9 @@
             };
             const onLoad = () => finish(true);
             const onError = () => finish(false);
-            const timeout = setTimeout(onError, 5000);
+            // 主题样式只在本地/内容服务器读取，正常应很快完成；
+            // 超时只用于避免损坏的样式表把首帧隐藏过久（兜底 1.5 秒）。
+            const timeout = setTimeout(onError, 1500);
             link.addEventListener('load', onLoad);
             link.addEventListener('error', onError);
         });
@@ -84,7 +86,54 @@
         document.documentElement.removeAttribute('data-theme-pending');
     }
 
+    // 启动时先跑一次空过渡，预热 WebView 的 View Transition 管线（首次过渡的初始化开销较大），
+    // 等真正第一次切页时就不会因为“首次合成快照/分配图层”而卡一下。
+    function warmPageTransition() {
+        if (typeof document.startViewTransition !== 'function') return;
+        try {
+            const transition = document.startViewTransition(() => { });
+            // 只做快照/管线初始化，不保留动画覆盖层。
+            void transition.ready.then(() => transition.skipTransition()).catch(() => { });
+            void transition.finished.catch(() => { });
+        } catch {
+            // 不支持或被禁用时忽略
+        }
+    }
+
+    // 启动时把遭遇战页要用的图标/地图预览预取并解码，避免第一次进入时
+    // 在过渡动画期间集中发生图片下载/解码导致掉帧（第二次进入不卡正是因为有缓存）。
+    async function prewarmImages(urls) {
+        if (!Array.isArray(urls)) return;
+        const unique = [...new Set(urls)].filter(url => typeof url === 'string' && url.length > 0);
+        await Promise.all(unique.map(async url => {
+            try {
+                const img = new Image();
+                img.decoding = 'async';
+                img.src = url;
+                await img.decode();
+            } catch {
+                // 缺失的图标/预览忽略即可
+            }
+        }));
+    }
+
+    // 遭遇战页较重，挂载到 DOM 时若立即开始滑入，动画会在布局/首绘期间就快跑完，
+    // 用户看到的是“直接出现”。这里等首屏绘制完成后再触发滑入，保证动效可见。
+    function startPageSlide() {
+        const page = document.querySelector('.shell > [data-client-page]');
+        if (!page || page.dataset.clientPage !== '/skirmish' || !page.classList.contains('page-slide-pending'))
+            return;
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (!page.isConnected || !page.classList.contains('page-slide-pending'))
+                return;
+            page.classList.remove('page-slide-pending');
+            void page.offsetWidth; // 强制重排，确保新加的动画从头开始
+            page.classList.add('page-slide');
+        }));
+    }
+
     let skipPageTransition;
+
     function beginPageTransition(path, backwards) {
         skipPageTransition?.();
         const root = document.documentElement;
@@ -113,6 +162,7 @@
                 incoming.querySelectorAll('.page-anim').forEach(element => {
                     element.setAttribute('data-entry-captured', '');
                 });
+                observer.disconnect();
                 finishWaiting();
             });
             const timeout = setTimeout(() => skip(), 450);
@@ -852,7 +902,38 @@
         if (hover) hover.volume = uiSoundVolume('buttonHover');
     }
 
-    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide };
+    function browserNow() {
+        return performance.now();
+    }
+
+    // 等待浏览器完成当前帧的布局/绘制后再返回，用于测量首帧到可见的实际延迟。
+    function afterPaint() {
+        return new Promise(resolve => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now())));
+        });
+    }
+
+    // 等待目标路由页面挂载到 DOM，再等两帧布局/绘制完成（供启动预热导航使用）。
+    function waitForPage(path, timeout) {
+        return new Promise(resolve => {
+            const selector = `.shell > [data-client-page="${path}"]`;
+            const start = performance.now();
+            const tick = () => {
+                if (document.querySelector(selector)) {
+                    requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+                    return;
+                }
+                if (performance.now() - start > (timeout || 1200)) {
+                    resolve(false);
+                    return;
+                }
+                requestAnimationFrame(tick);
+            };
+            tick();
+        });
+    }
+
+    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, warmPageTransition, prewarmImages, startPageSlide, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, now: browserNow, afterPaint, waitForPage };
 })();
 
 // ── 回放文件拖放导入（主菜单）─────────────────────────────────

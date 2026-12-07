@@ -173,9 +173,14 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 @keyframes themeFade{from{opacity:.45}to{opacity:1}}
 
 /* ── 动效基础（2.6.2，spec §5.5；全部仅 transform/opacity） ── */
-/* 页面/视图切换：淡入 + 微上移（MainLayout 按路由 @key 触发重放） */
+/* 页面/视图切换：仅 transform 滑入（不改 opacity，避免入场瞬间露出底色形成黑闪） */
 .page-anim{animation:pageIn var(--t-page) var(--ease-out)}
-@keyframes pageIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes pageIn{from{transform:translateY(10px)}to{transform:none}}
+/* 遭遇战页跳过快照式 View Transition，改用纯 transform 横向滑入（合成层动画，开销极低）。
+   页面内容较重，挂载时先不播动画（pending），等首次绘制完成再由 JS 触发滑入，避免动画在渲染期间提前跑完。 */
+.page-anim.page-slide-pending{animation:none;transform:translateX(42px)}
+.page-anim.page-slide{animation-name:pageSlideIn}
+@keyframes pageSlideIn{from{transform:translateX(42px)}to{transform:none}}
 .shell .page-anim[data-entry-captured]{animation:none}
 
 :root[data-page-transition]{
@@ -191,11 +196,15 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 ::view-transition-new(client-page){
   animation:var(--t-page) var(--ease-out) both;
   mix-blend-mode:normal;
+  /* 过渡快照只做 transform，提前提升为合成层，避免动画帧内重新栅格化 */
+  will-change:transform,opacity;
+  backface-visibility:hidden;
 }
 ::view-transition-old(client-page){animation-name:clientPageExit}
 ::view-transition-new(client-page){animation-name:clientPageEnter}
-@keyframes clientPageExit{to{opacity:0;transform:translateX(var(--page-exit-x))}}
-@keyframes clientPageEnter{from{opacity:0;transform:translateX(var(--page-enter-x))}}
+/* 过渡快照只做横向位移（新旧两页全程不透明、互相覆盖），避免交叉淡出造成“变暗/停顿”观感 */
+@keyframes clientPageExit{to{transform:translateX(var(--page-exit-x))}}
+@keyframes clientPageEnter{from{transform:translateX(var(--page-enter-x))}}
 /* 列表项/卡片入场：滑入 + 淡入（backwards 填充 + 内联 animation-delay 做 stagger） */
 .item-in{animation:itemIn var(--t-item) var(--ease-out) backwards}
 @keyframes itemIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -1024,6 +1033,8 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 .map-mode .gl-select{flex:1;min-width:0}
 /* 地图列表（原版 lbMapList：直接呈现当前模式地图，可点选/高亮/滚动） */
 .map-list{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;border:1px solid var(--line);border-radius:6px;padding:4px;background:rgba(0,0,0,.25)}
+/* 虚拟化（Virtualize）会插入占位撑高块；禁止其作为 flex 子项被压缩，否则滚动高度失真 */
+.map-list>*{flex:none}
 .map-list-item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:4px;cursor:pointer;font-size:12px;color:var(--text);white-space:nowrap;transition:background .15s,color .15s}
 .map-list-item:hover{background:color-mix(in srgb,var(--cyan) 8%,transparent)}
 .map-list-item.sel{background:color-mix(in srgb,var(--cyan) 16%,transparent);color:#fff;box-shadow:inset 2px 0 0 var(--cyan)}

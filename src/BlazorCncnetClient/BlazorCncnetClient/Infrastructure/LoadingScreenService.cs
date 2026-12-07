@@ -61,6 +61,12 @@ public sealed class LoadingScreenService
 
     public LoadingScreenConfig Config => _config ??= Load();
 
+    /// <summary>
+    /// 启动预热导航进行中。为 true 时布局层跳过页面过渡和菜单音乐切换，
+    /// 避免这次对用户不可见的内部跳转产生动画/音频副作用。
+    /// </summary>
+    public bool IsWarmingUp { get; set; }
+
     private LoadingScreenConfig Load()
     {
         var cfg = new LoadingScreenConfig();

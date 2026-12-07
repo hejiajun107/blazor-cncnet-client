@@ -76,11 +76,13 @@ else
                         }
                         else
                         {
-                            @for (int i = 0; i < _mapOptions.Count; i++)
-                            {
-                                var opt = _mapOptions[i];
-                                var idx = i; // for 循环变量为共享变量，须拷贝为局部变量供闭包捕获，否则点击时索引恒为 Count（越界）
-                                var isSel = idx == SelectedMapIndex;
+                            @* 地图可达数百张，虚拟化只渲染可视区域，避免进入遭遇战首帧一次性渲染整张列表，
+                               与页面切换动画争抢主线程导致卡顿。MapOption.Index 即过滤后的列表位置。 *@
+                            <Virtualize Items="_mapOptions" Context="opt" ItemSize="28" OverscanCount="2">
+                                @{
+                                    var idx = opt.Index;
+                                    var isSel = idx == SelectedMapIndex;
+                                }
                                 <div class="map-list-item @(isSel ? "sel" : "") @(opt.Value.IsFavorite ? "fav" : "")"
                                      @onclick="() => SelectMap(idx)"
                                      @oncontextmenu="(e) => OnMapListItemContextMenu(idx, e)" @oncontextmenu:preventDefault="true"
@@ -89,7 +91,7 @@ else
                                     <span class="ml-name">@opt.Display</span>
                                     <span class="ml-meta">@(opt.Value.MinPlayers)–@(opt.Value.MaxPlayers)</span>
                                 </div>
-                            }
+                            </Virtualize>
                         }
                     </div>
 
@@ -212,17 +214,33 @@ else
                             <IconSelect CssClass="gl-select color-select" Disabled="@(ai is null)" Value="@(ai?.ColorId ?? 0)"
                                         ValueChanged="v => OnAIColorChanged(ai, v)" Items="ColorItems" />
                             <select class="gl-select gl-start" disabled="@(ai is null || Svc.ForceRandomStarts)" value="@(ai?.StartingLocation ?? 0)" @onchange="(e) => { if (ai is not null) OnAIStartChange(ai, e); }">
-                                <option value="0">@T("Skirmish.Random", "Random")</option>
-                                @foreach (var st in StartLocationOptions)
+                                @if (ai is not null && !Svc.ForceRandomStarts)
                                 {
-                                    <option value="@st">@st</option>
+                                    <option value="0">@T("Skirmish.Random", "Random")</option>
+                                    @foreach (var st in StartLocationOptions)
+                                    {
+                                        <option value="@st">@st</option>
+                                    }
+                                }
+                                else
+                                {
+                                    @* 空槽/强制随机时下拉禁用：只留一个占位项，省掉每行 8 个 option 节点 *@
+                                    <option value="0">@T("Skirmish.Random", "Random")</option>
                                 }
                             </select>
                             <select class="gl-select" disabled="@(ai is null || !Svc.TeamsEnabled || Svc.UseTeamStartMappings)" value="@(ai?.TeamId ?? 0)" @onchange="(e) => { if (ai is not null) OnAITeamChange(ai, e); }">
-                                <option value="0">-</option>
-                                @for (int t = 0; t < TeamNames.Count; t++)
+                                @if (ai is not null && Svc.TeamsEnabled && !Svc.UseTeamStartMappings)
                                 {
-                                    <option value="@(t + 1)">@TeamNames[t]</option>
+                                    <option value="0">-</option>
+                                    @for (int t = 0; t < TeamNames.Count; t++)
+                                    {
+                                        <option value="@(t + 1)">@TeamNames[t]</option>
+                                    }
+                                }
+                                else
+                                {
+                                    @* 空槽/队伍禁用时只留占位项，省掉每行 5 个 option 节点 *@
+                                    <option value="0">-</option>
                                 }
                             </select>
                         </div>
@@ -637,6 +655,13 @@ else
         OnChanged();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // 首屏绘制完成后再触发页内滑入（该页跳过了 View Transition 快照）。
+        if (firstRender)
+            await JS.InvokeVoidAsync("cncnet.startPageSlide");
+    }
+
     private static List<ColorOption> LoadColorsSafe()
     {
         List<ColorOption> colors;
@@ -794,11 +819,21 @@ else
         }
     }
 
-    private StatisticsManager? _rankStats;
-    private bool _rankStatsLoaded;
+    // 统计数据库进程内只读一次；新对局写入后由 GameAdded 复位，下次进入再读。
+    private static bool _rankStatsLoaded;
+    private static readonly object _rankStatsLock = new();
     private int _rankStars = -1; // -1 = 尚未加载
     private bool _rankLoading;
     private GameModeMap? _rankMap; // 星数所属地图（防止旧结果覆盖新图）
+
+    static Skirmish()
+    {
+        StatisticsManager.Instance.GameAdded += (_, _) =>
+        {
+            lock (_rankStatsLock)
+                _rankStatsLoaded = false;
+        };
+    }
 
     /// <summary>后台读取统计数据库并计算当前地图星数（Task.Run 避免阻塞 UI 线程）。</summary>
     private async Task LoadRankAsync(GameModeMap gmm)
@@ -812,16 +847,19 @@ else
         {
             int stars = await Task.Run(() =>
             {
-                // 懒初始化：统计数据库随游戏目录就绪后读取一次（与统计页共用单例）
-                _rankStats ??= StatisticsManager.Instance;
-                if (!_rankStatsLoaded)
+                // 统计数据库只读一次（与统计页共用单例）；新对局后由 GameAdded 复位。
+                var stats = StatisticsManager.Instance;
+                lock (_rankStatsLock)
                 {
-                    _rankStats.ReadStatistics(ProgramConstants.InstallPath);
-                    _rankStatsLoaded = true;
-                }
+                    if (!_rankStatsLoaded)
+                    {
+                        stats.ReadStatistics(ProgramConstants.InstallPath);
+                        _rankStatsLoaded = true;
+                    }
 
-                int rank = _rankStats.GetSkirmishRankForDefaultMap(gmm.Map.UntranslatedName, gmm.MaxPlayers);
-                return Math.Clamp(rank + 1, 0, 3); // -1(未胜)→0 星 … 2(最佳)→3 星
+                    int rank = stats.GetSkirmishRankForDefaultMap(gmm.Map.UntranslatedName, gmm.MaxPlayers);
+                    return Math.Clamp(rank + 1, 0, 3); // -1(未胜)→0 星 … 2(最佳)→3 星
+                }
             });
             _rankStars = stars;
         }
