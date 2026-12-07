@@ -432,3 +432,4 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+/assets/clienticon.ico
