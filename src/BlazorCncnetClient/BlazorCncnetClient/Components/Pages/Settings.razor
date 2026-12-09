@@ -862,7 +862,7 @@
                 <select class="set-select" value="@GetStr("theme", ThemeProvider.Current.Key)" @onchange="OnThemeChange">
                     @foreach (var t in ThemeProvider.Themes)
                     {
-                        <option value="@t.Key">@t.Name · @t.Hint</option>
+                        <option value="@t.Key">@t.Name@(string.IsNullOrEmpty(t.Hint) ? "" : $" · {t.Hint}")</option>
                     }
                 </select>
             </div>

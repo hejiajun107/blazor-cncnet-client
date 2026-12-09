@@ -1,0 +1,275 @@
+/* ════════════════════════════════════════════════════════════════
+   控制台终端（内置主题，key = console）
+   ────────────────────────────────────────────────────────────────
+   随客户端 wwwroot 打包，由 ThemeProvider 以 <link> 注入（与外部主题同一条链路）。
+   单色磷光终端：全等宽、全方角、硬边框、[ ] 括号控件、反色选中、CRT 扫描线。
+   无图片、无外部依赖、无模糊 / 柔光 / 圆角。
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 设计变量 ─────────────────────────────────────────────── */
+:root{
+  --tui-bg:#020402;
+  --tui-bg-2:#04120a;
+  --tui-fg:#5dff9a;
+  --tui-fg-bright:#d6ffe4;
+  --tui-dim:#3f8a5a;
+  --tui-line:rgba(93,255,154,.42);
+  --tui-line-soft:rgba(93,255,154,.18);
+  --tui-amber:#ffb000;
+  --tui-red:#ff5f56;
+
+  /* 宿主语义位 */
+  --cyan:var(--tui-fg); --cyan-soft:var(--tui-fg-bright); --cyan-deep:#083d1d;
+  --bg-0:var(--tui-bg); --bg-1:var(--tui-bg-2); --panel:rgba(2,12,5,.9);
+  --line:var(--tui-line); --text:var(--tui-fg-bright); --text-2:#79c48f; --text-3:var(--tui-dim); --dim:#57a06e;
+  --blue:#7ad7ff; --violet:#c6a6ff;
+  --gold:var(--tui-amber); --red:var(--tui-red); --ok:var(--tui-fg);
+  --surface-well:#010302; --surface-field:#04120a; --surface-popup:#04120a; --surface-button:#06180c;
+  --button-primary:var(--tui-fg);
+
+  /* 全等宽；中文回退到宿主已有字体 */
+  --font-cn:"Cascadia Mono","Consolas","Noto Sans Mono","Microsoft YaHei","PingFang SC","Noto Sans SC",monospace;
+  --font-orbitron:var(--font-cn); --font-rajdhani:var(--font-cn);
+  --rad:0;
+
+  /* 终端反馈更短促 */
+  --t-micro:50ms; --t-fast:70ms; --t-item:90ms; --t-sheet:100ms;
+  --t-page:140ms; --t-toast:120ms; --t-pop:100ms; --t-form:140ms;
+
+  /* 2px 四角括号（8 段） */
+  --tui-corners:
+    linear-gradient(var(--tui-fg),var(--tui-fg)) left top/12px 2px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) left top/2px 12px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) right top/12px 2px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) right top/2px 12px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) left bottom/12px 2px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) left bottom/2px 12px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) right bottom/12px 2px no-repeat,
+    linear-gradient(var(--tui-fg),var(--tui-fg)) right bottom/2px 12px no-repeat;
+}
+
+/* ── 2. 基础：全局方角 / 去模糊 / CRT 背景 ──────────────────── */
+html{color-scheme:dark}
+*,*::before,*::after{border-radius:0 !important}
+body{background:var(--tui-bg);color:var(--text);font-family:var(--font-cn)}
+#bg-canvas{opacity:0}
+.aurora{display:none}
+.grid{
+  opacity:.22;
+  background-image:
+    linear-gradient(rgba(93,255,154,.10) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(93,255,154,.10) 1px,transparent 1px);
+  background-size:32px 32px;
+}
+.vig{box-shadow:inset 0 0 260px 60px rgba(0,0,0,.88)}
+.scan{
+  display:block;opacity:.20;animation:none;mix-blend-mode:normal;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.7) 0 1px,transparent 1px 3px);
+}
+a,.btn-link{color:var(--tui-fg)}
+::selection{background:var(--tui-fg);color:#021006}
+:focus-visible{outline:1px solid var(--tui-fg);outline-offset:2px}
+
+/* 方形终端滚动条 */
+*{scrollbar-width:thin;scrollbar-color:var(--tui-fg) #010302}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:#010302;border-left:1px solid var(--tui-line-soft)}
+*::-webkit-scrollbar-thumb{background:#1f7a45;border:2px solid #010302;border-radius:0;box-shadow:none}
+*::-webkit-scrollbar-thumb:hover{background:var(--tui-fg);box-shadow:none}
+*::-webkit-scrollbar-corner{background:#010302}
+
+/* ── 3. 面板 / 浮层：纯黑底 + 硬边 + 四角括号 ───────────────── */
+.panel,.lb-panel,.gl-panel,.set-panel,.msgbox,.game-detail,.cr-panel,.pm-panel,
+.gload-center,.env-check,.stats-total,
+.lobby-top,.groom-top,.groom-actions,.settings-top,.set-bar,.stats-toolbar,.tunnel-bar,.updstrip,
+.set-nav,.ge-box,.eo-ally,.inv-toast,.icon-sel-list,.cmd-hint,.ctx-menu,.lt-chan-menu{
+  background:var(--tui-bg);
+  border:1px solid var(--tui-line);
+  border-radius:0 !important;
+  box-shadow:3px 3px 0 rgba(0,0,0,.9),inset 0 0 0 1px rgba(0,0,0,.65);
+  backdrop-filter:none !important;-webkit-backdrop-filter:none !important;
+  clip-path:none;
+  position:relative;
+}
+.panel::before,.lb-panel::before,.gl-panel::before,.set-panel::before,.msgbox::before,
+.game-detail::before,.cr-panel::before,.pm-panel::before,.gload-center::before,
+.env-check::before,.stats-total::before,
+.lobby-top::before,.groom-top::before,.groom-actions::before,.settings-top::before,
+.set-bar::before,.stats-toolbar::before,.tunnel-bar::before,.updstrip::before,
+.set-nav::before,.ge-box::before,.eo-ally::before,.inv-toast::before,.icon-sel-list::before,
+.cmd-hint::before,.ctx-menu::before,.lt-chan-menu::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  border-radius:0;background:var(--tui-corners);
+}
+.panel::after,.lb-panel::after,.gl-panel::after,.set-panel::after,.msgbox::after,
+.game-detail::after,.cr-panel::after,.pm-panel::after,.gload-center::after,
+.env-check::after,.stats-total::after,
+.lobby-top::after,.groom-top::after,.groom-actions::after,.settings-top::after,
+.set-bar::after,.stats-toolbar::after,.tunnel-bar::after,.updstrip::after{
+  content:none;
+}
+
+/* 凹槽：地图预览 / 缩略图 / 地图列表 */
+.cfg-map-preview,.gd-map,.gc-preview,.map-list{
+  background:#010302;
+  border:1px solid var(--tui-line-soft);
+  border-radius:0 !important;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.9);
+}
+.map-info,.map-info.compact,.cd-desc,.load-detail,.replay-options{
+  border:1px dashed var(--tui-line-soft);border-radius:0 !important;background:rgba(0,0,0,.45);
+}
+.lb-filters,.camp-tags{
+  background:rgba(0,0,0,.45);border-bottom:1px dashed var(--tui-line-soft);box-shadow:none;
+}
+
+/* ── 4. 标题带：[ TITLE ] ─────────────────────────────────────── */
+.panel .ph,.lb-ph,.gl-ph,.mb-head,.gd-head,.cr-head,.pm-head{
+  background:transparent;
+  border-bottom:1px dashed var(--tui-line-soft);
+  box-shadow:none;
+  font-family:var(--font-cn);
+  letter-spacing:.16em;
+  color:var(--text-2);
+  text-transform:uppercase;
+}
+.panel .ph::before,.gl-ph::before,.lb-ph::before{content:"[ ";color:var(--tui-dim)}
+.panel .ph::after,.gl-ph::after,.lb-ph::after{content:" ]";color:var(--tui-dim)}
+.panel .ph span{color:var(--text-2);font-family:var(--font-cn)}
+.gl-ph em,.lb-ph em{color:var(--tui-amber);font-family:var(--font-cn)}
+.gt-title,.mb-title{color:var(--text);letter-spacing:.08em}
+.gt-en,.mb-en{color:var(--tui-dim);font-family:var(--font-cn)}
+.gt-badge{
+  background:transparent;border:1px solid var(--tui-fg);border-radius:0 !important;
+  color:var(--tui-fg);text-transform:uppercase;letter-spacing:.12em;
+}
+.gt-badge.host{border-color:var(--tui-amber);color:var(--tui-amber)}
+
+/* ── 5. 按钮：[ 反色终端键 ] ────────────────────────────────── */
+.mbtn,.mb-btn,.mt-btn,.gl-reset,.set-nav-item,.lb-btn,.gop-close,.gop-btn,
+.icon-sel-trigger,.inv-toast button,.ctx-item{
+  background:var(--surface-button);
+  border:1px solid var(--tui-line);
+  border-radius:0 !important;
+  color:var(--text);
+  box-shadow:none;
+  font-family:var(--font-cn);
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  backdrop-filter:none;
+}
+/* 主菜单/通用按钮加终端括号（绝对定位，不影响内容排版） */
+.mbtn,.mb-btn{position:relative;padding-left:30px;padding-right:30px}
+.mbtn::before,.mb-btn::before{
+  content:"[";position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  color:var(--tui-dim);font-weight:700;pointer-events:none;
+}
+.mbtn::after,.mb-btn::after{
+  content:"]";position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--tui-dim);font-weight:700;pointer-events:none;
+}
+.mbtn:hover,.mb-btn:hover,.mt-btn:hover,.gl-reset:hover,.set-nav-item:hover,
+.lb-btn:hover,.gop-close:hover,.gop-btn:hover,.icon-sel-trigger:hover,.ctx-item:hover{
+  background:var(--tui-fg);
+  border-color:var(--tui-fg);
+  color:#021006;
+  box-shadow:0 0 12px rgba(93,255,154,.35);
+}
+.mbtn:hover::before,.mbtn:hover::after,.mb-btn:hover::before,.mb-btn:hover::after{color:#021006}
+.mbtn.primary,.mb-btn.primary,.btn.primary{
+  background:var(--tui-fg);border-color:var(--tui-fg);color:#021006;
+}
+.mbtn.primary::before,.mbtn.primary::after,
+.mb-btn.primary::before,.mb-btn.primary::after{color:#021006}
+.mbtn .ic,.mbtn .go{color:var(--tui-dim)}
+.mbtn:hover .ic,.mbtn:hover .go,.mbtn.primary .ic,.mbtn.primary .go{color:#021006}
+.mbtn:disabled,.mb-btn:disabled,.mt-btn:disabled{opacity:.35}
+.mt-btn.on{background:rgba(93,255,154,.16);border-color:var(--tui-fg);color:var(--tui-fg)}
+
+/* ── 6. 表单控件：黑底磷光框 ───────────────────────────────── */
+input,select,textarea,
+.gl-select,.gl-input,.icon-sel-trigger{
+  background:var(--surface-field);
+  border:1px solid var(--tui-line);
+  border-radius:0 !important;
+  color:var(--text);
+  font-family:var(--font-cn);
+  box-shadow:none;
+  accent-color:var(--tui-fg);
+}
+input:focus,select:focus,textarea:focus,
+.gl-select:focus,.gl-input:focus{
+  outline:1px solid var(--tui-fg);outline-offset:1px;
+  box-shadow:0 0 10px rgba(93,255,154,.25);
+}
+input::placeholder,textarea::placeholder{color:var(--tui-dim)}
+select option{background:#04120a;color:var(--text)}
+.icon-sel-list{background:#04120a}
+.icon-sel-item:hover{background:rgba(93,255,154,.12)}
+.icon-sel-item.on{background:var(--tui-fg);color:#021006;box-shadow:none}
+
+/* ── 7. 列表行 / 表格：反色选中 + 虚线分隔 ──────────────────── */
+.map-list-item,.lb-row,.gl-tr,.stats-row,.load-row,.rep-row{border-radius:0 !important}
+.map-list-item:hover,.lb-row:hover,.gl-tr:hover,.stats-row:hover{background:rgba(93,255,154,.10)}
+.map-list-item.sel,.lb-row.sel,.stats-row.sel{
+  background:var(--tui-fg);
+  color:#021006;
+  box-shadow:none;
+}
+.map-list-item.sel *,.lb-row.sel *,.stats-row.sel *{color:#021006}
+.map-list-item.sel .ml-name::before{content:"> ";color:#021006;font-weight:700}
+.map-list-item.fav .ml-star{color:var(--tui-amber)}
+.gl-tr{border-bottom:1px dashed var(--tui-line-soft)}
+.gl-tr-head{color:var(--tui-dim);border-bottom:1px solid var(--tui-line)}
+.gl-tr.human{background:rgba(93,255,154,.06)}
+.slot-host{color:var(--tui-amber)}
+.ml-meta{color:var(--tui-dim)}
+
+/* ── 8. 标签 / 指示灯 / 分隔线 ──────────────────────────────── */
+.gl-lock,.us-ver,.us-link,.pf,.logobar,.gt-player{
+  color:var(--tui-dim);font-family:var(--font-cn);letter-spacing:.1em;
+}
+.us-link{color:var(--tui-fg)}
+.us-link:hover{color:var(--tui-fg-bright)}
+.us-dot{box-shadow:0 0 8px var(--tui-fg)}
+.logobar .rec{background:var(--tui-red);border-radius:0 !important;box-shadow:0 0 10px var(--tui-red)}
+.pf{border-top:1px dashed var(--tui-line-soft)}
+.updstrip{border-color:var(--tui-line-soft)}
+
+/* ── 9. 主菜单：终端提示符 + CRT 视频 ───────────────────────── */
+.logobar{letter-spacing:.22em}
+.logobar::before{content:"> ";color:var(--tui-fg)}
+.viewport{
+  position:relative;overflow:hidden;
+  border:1px solid var(--tui-line);background:#010302;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.9);
+}
+.viewport video{
+  filter:grayscale(1) sepia(1) saturate(2.6) hue-rotate(58deg) brightness(.82) contrast(1.15);
+}
+.viewport::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.42) 0 1px,transparent 1px 3px);
+}
+.mbtn .txt .cn{letter-spacing:.08em}
+
+/* ── 10. 加载 / 闪屏 ────────────────────────────────────────── */
+.game-empty,.splash{background:var(--tui-bg)}
+.splash-media{display:none}
+.splash-logo{
+  color:var(--tui-fg);
+  text-shadow:0 0 18px rgba(93,255,154,.55);
+  letter-spacing:.12em;
+}
+.splash-logo::after{
+  content:"_";color:var(--tui-fg);
+  animation:tui-blink 1s steps(1,end) infinite;
+}
+.splash-sub,.splash-foot{color:var(--tui-dim);font-family:var(--font-cn);letter-spacing:.2em}
+.splash-bar{background:rgba(93,255,154,.12);border:1px solid var(--tui-line);height:4px;border-radius:0 !important}
+.splash-bar-fill{background:var(--tui-fg);border-radius:0 !important}
+@keyframes tui-blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* ── 11. 预览 / 画布 ────────────────────────────────────────── */
+.cfg-map-preview img,.gd-map img,.gc-preview img{image-rendering:pixelated}
+.cfg-map-preview::after,.gd-map::after,.gc-preview::after{content:none}
