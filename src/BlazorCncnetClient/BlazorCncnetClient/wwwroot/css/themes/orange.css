@@ -1,0 +1,282 @@
+/* ════════════════════════════════════════════════════════════════
+   活力橙（内置主题，key = orange）
+   ────────────────────────────────────────────────────────────────
+   随客户端 wwwroot 打包，由 ThemeProvider 以 <link> 注入（与外部主题同一条链路）。
+   水果感：不用 1px 描边/下划线/左竖条，改为整块填充的圆润表面、
+   药丸按钮、柔和投影、大颗暖色光斑，以及橙子切片的锥形渐变装饰。
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 设计变量 ─────────────────────────────────────────────── */
+:root{
+  --orange-50:#fff3e6;
+  --orange-100:#ffe0c2;
+  --orange-200:#ffc08a;
+  --orange-300:#ffa463;
+  --orange-400:#ff8a3d;
+  --orange-500:#f06a1f;
+  --peach:#ff6f91;
+  --gold:#ffd166;
+  --warm-ink:#2a1408;
+
+  /* 宿主语义位 */
+  --cyan:var(--orange-400); --cyan-soft:var(--orange-200); --cyan-deep:#4a1e08;
+  --bg-0:#1a0d06; --bg-1:#2a1408; --panel:rgba(48,22,10,.72);
+  --line:rgba(255,138,61,.32); --text:#fff1e3; --text-2:#ffc9a3; --text-3:#a86a45; --dim:#c98a5f;
+  --blue:var(--peach); --violet:#ff9e7a;
+  --gold:var(--gold); --red:#ff5a5f; --ok:#9be15d;
+  --surface-well:#140a05; --surface-field:#241007; --surface-popup:#301608; --surface-button:#3a1a0a;
+  --button-primary:linear-gradient(135deg,var(--orange-200),var(--orange-400) 55%,var(--orange-500));
+  --rad:18px;
+  --r-pill:999px; --r-card:22px; --r-field:14px;
+  --t-micro:120ms; --t-fast:160ms; --t-item:220ms; --t-sheet:220ms;
+  --t-page:240ms; --t-toast:240ms; --t-pop:220ms; --t-form:280ms;
+}
+
+/* ── 2. 背景：大颗暖色光斑，没有网格线 ─────────────────────── */
+html{color-scheme:dark}
+body{
+  background:
+    radial-gradient(560px 480px at 8% 4%,rgba(255,170,90,.24),transparent 66%),
+    radial-gradient(620px 520px at 94% 0%,rgba(255,120,150,.18),transparent 62%),
+    radial-gradient(820px 620px at 50% 112%,rgba(255,200,120,.14),transparent 60%),
+    linear-gradient(160deg,#2a1207,#1a0a04 66%,#140703);
+  color:var(--text);
+}
+#bg-canvas{opacity:.28}
+.aurora{display:block;opacity:.40;filter:blur(120px)}
+.grid{
+  /* 软气泡：只有径向渐隐的圆，没有任何线 */
+  opacity:.65;
+  background-image:
+    radial-gradient(circle at 26% 30%,rgba(255,184,124,.18),transparent 26%),
+    radial-gradient(circle at 74% 14%,rgba(255,120,150,.14),transparent 22%),
+    radial-gradient(circle at 58% 80%,rgba(255,160,90,.16),transparent 24%);
+  background-size:520px 520px,640px 640px,560px 560px;
+  background-position:0 0,120px 80px,40px 200px;
+}
+.scan{display:none}
+.vig{box-shadow:inset 0 0 260px 70px rgba(20,8,3,.68)}
+a,.btn-link{color:var(--orange-300)}
+::selection{background:rgba(255,138,61,.45);color:#2a1408}
+:focus-visible{outline:2px solid rgba(255,164,99,.75);outline-offset:3px}
+
+/* 圆润滚动条，无轨道线 */
+*{scrollbar-width:thin;scrollbar-color:var(--orange-400) transparent}
+*::-webkit-scrollbar{width:12px;height:12px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{
+  background:linear-gradient(180deg,var(--orange-200),var(--orange-500));
+  border:3px solid transparent;background-clip:content-box;border-radius:999px;
+}
+*::-webkit-scrollbar-thumb:hover{background:var(--orange-300);background-clip:content-box}
+*::-webkit-scrollbar-corner{background:transparent}
+
+/* ── 3. 面板：整块奶油果冻，无线条 ─────────────────────────── */
+.panel,.lb-panel,.gl-panel,.set-panel,.msgbox,.game-detail,.cr-panel,.pm-panel,
+.gload-center,.env-check,.stats-total,
+.lobby-top,.groom-top,.groom-actions,.settings-top,.set-bar,.stats-toolbar,.tunnel-bar,.updstrip,
+.set-nav,.ge-box,.eo-ally,.inv-toast,.icon-sel-list,.cmd-hint,.ctx-menu,.lt-chan-menu{
+  background:
+    radial-gradient(130% 100% at 100% 0%,rgba(255,220,180,.14),transparent 52%),
+    linear-gradient(160deg,rgba(76,38,18,.84),rgba(34,16,8,.92));
+  border:none;
+  border-radius:var(--r-card) !important;
+  box-shadow:0 16px 38px rgba(0,0,0,.40),inset 0 2px 0 rgba(255,236,214,.16);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+.panel::before,.lb-panel::before,.gl-panel::before,.set-panel::before,.msgbox::before,
+.game-detail::before,.cr-panel::before,.pm-panel::before,.gload-center::before,
+.env-check::before,.stats-total::before,
+.lobby-top::before,.groom-top::before,.groom-actions::before,.settings-top::before,
+.set-bar::before,.stats-toolbar::before,.tunnel-bar::before,.updstrip::before,
+.lb-filters::before,.camp-tags::before{
+  content:none;
+}
+.panel::after,.lb-panel::after,.gl-panel::after,.set-panel::after,.msgbox::after,
+.game-detail::after,.cr-panel::after,.pm-panel::after,.gload-center::after,
+.env-check::after,.stats-total::after,
+.lobby-top::after,.groom-top::after,.groom-actions::after,.settings-top::after,
+.set-bar::after,.stats-toolbar::after,.tunnel-bar::after,.updstrip::after{
+  content:none;
+}
+
+/* 凹槽 / 信息块：深色圆角果肉 */
+.cfg-map-preview,.gd-map,.gc-preview,.map-list{
+  background:radial-gradient(120% 100% at 50% 0%,rgba(255,170,100,.10),transparent 60%),#140a05;
+  border:none;
+  border-radius:var(--r-card) !important;
+  box-shadow:inset 0 4px 22px rgba(0,0,0,.55);
+}
+.map-info,.map-info.compact,.cd-desc,.load-detail,.replay-options{
+  border:none;
+  border-radius:var(--r-field) !important;
+  background:rgba(255,200,150,.08);
+  box-shadow:inset 0 1px 0 rgba(255,236,214,.08);
+}
+.lb-filters,.camp-tags{
+  background:rgba(255,200,150,.06);
+  border:none;
+  border-radius:var(--r-pill) !important;
+}
+
+/* ── 4. 标题带：没有下划线，圆角小色块 ─────────────────────── */
+.panel .ph,.lb-ph,.gl-ph,.mb-head,.gd-head,.cr-head,.pm-head{
+  background:rgba(255,178,107,.12);
+  border:none;
+  border-radius:var(--r-field) !important;
+  box-shadow:inset 0 1px 0 rgba(255,236,214,.10);
+  color:var(--orange-100);
+  letter-spacing:.10em;
+  margin:2px 6px;
+}
+.panel .ph::before,.gl-ph::before,.lb-ph::before{content:"● ";color:var(--orange-400);text-shadow:0 0 10px rgba(255,138,61,.6)}
+.panel .ph span{color:var(--orange-100)}
+.gl-ph em,.lb-ph em{color:var(--gold)}
+.gt-title,.mb-title{color:var(--text)}
+.gt-en,.mb-en{color:var(--dim)}
+.gt-badge{
+  background:rgba(255,138,61,.16);
+  border:none;
+  border-radius:var(--r-pill) !important;
+  color:var(--orange-100);
+  padding:3px 12px;
+  box-shadow:inset 0 1px 0 rgba(255,236,214,.14);
+}
+.gt-badge.host{background:rgba(255,111,145,.18);color:#ffd9e3}
+
+/* ── 5. 按钮：药丸，整块填充 ───────────────────────────────── */
+.mbtn,.mb-btn,.mt-btn,.gl-reset,.set-nav-item,.lb-btn,.gop-close,.gop-btn,
+.icon-sel-trigger,.inv-toast button,.ctx-item{
+  background:linear-gradient(160deg,rgba(255,180,120,.20),rgba(255,120,60,.10));
+  border:none;
+  border-radius:var(--r-pill) !important;
+  color:var(--text);
+  box-shadow:inset 0 1px 0 rgba(255,240,220,.18),0 4px 14px rgba(0,0,0,.22);
+  transition:background var(--t-fast) var(--ease-out),box-shadow var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out),color var(--t-fast) var(--ease-out);
+}
+.mbtn:hover,.mb-btn:hover,.mt-btn:hover,.gl-reset:hover,.set-nav-item:hover,
+.lb-btn:hover,.gop-close:hover,.gop-btn:hover,.icon-sel-trigger:hover,.ctx-item:hover{
+  background:linear-gradient(160deg,rgba(255,200,150,.34),rgba(255,138,61,.22));
+  color:var(--orange-50);
+  box-shadow:0 8px 22px rgba(240,106,31,.30),inset 0 1px 0 rgba(255,240,220,.22);
+  transform:translateY(-1px);
+}
+.mbtn.primary,.mb-btn.primary,.btn.primary{
+  background:var(--button-primary);
+  color:var(--warm-ink);
+  box-shadow:0 10px 26px rgba(240,106,31,.38),inset 0 2px 0 rgba(255,255,255,.28);
+}
+.mbtn.primary:hover,.mb-btn.primary:hover{
+  box-shadow:0 14px 32px rgba(240,106,31,.48),inset 0 2px 0 rgba(255,255,255,.34);
+  transform:translateY(-1px);
+}
+.mbtn .ic,.mbtn .go{color:var(--orange-300)}
+.mbtn.primary .ic,.mbtn.primary .go{color:var(--warm-ink)}
+.mbtn:disabled,.mb-btn:disabled,.mt-btn:disabled{opacity:.38;transform:none}
+.mt-btn.on{background:linear-gradient(160deg,rgba(255,200,150,.34),rgba(255,138,61,.24));color:var(--orange-50)}
+
+/* ── 6. 表单控件：圆角果冻，无描边 ─────────────────────────── */
+input,select,textarea,
+.gl-select,.gl-input,.icon-sel-trigger{
+  background:rgba(255,200,150,.10);
+  border:none;
+  border-radius:var(--r-field) !important;
+  color:var(--text);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,236,214,.10);
+  accent-color:var(--orange-400);
+}
+input:focus,select:focus,textarea:focus,
+.gl-select:focus,.gl-input:focus{
+  outline:none;
+  box-shadow:0 0 0 3px rgba(255,138,61,.30),inset 0 2px 6px rgba(0,0,0,.30);
+}
+input::placeholder,textarea::placeholder{color:var(--text-3)}
+select option{background:#241007;color:var(--text)}
+.icon-sel-list{background:#241007}
+.icon-sel-item{border-radius:10px}
+.icon-sel-item:hover{background:rgba(255,138,61,.16)}
+.icon-sel-item.on{background:rgba(255,138,61,.28);box-shadow:inset 0 0 0 2px rgba(255,178,107,.35)}
+
+/* ── 7. 列表行 / 表格：圆角色块，无左边条 ─────────────────── */
+.map-list-item:hover,.lb-row:hover,.gl-tr:hover,.stats-row:hover{background:rgba(255,138,61,.12)}
+.map-list-item.sel,.lb-row.sel,.stats-row.sel{
+  background:linear-gradient(135deg,rgba(255,178,107,.32),rgba(255,138,61,.20));
+  border-radius:var(--r-field) !important;
+  box-shadow:0 6px 18px rgba(240,106,31,.20),inset 0 1px 0 rgba(255,240,220,.18);
+  color:var(--orange-50);
+}
+.map-list-item.sel .ml-name::before{content:"◍ ";color:var(--gold)}
+.map-list-item.fav .ml-star{color:var(--gold)}
+.gl-tr-head{
+  color:var(--dim);
+  border:none;
+  background:rgba(255,200,150,.07);
+  border-radius:var(--r-field) !important;
+}
+.gl-tr{border:none}
+.gl-tr.human{background:rgba(255,138,61,.08);border-radius:var(--r-field) !important}
+.slot-host{color:var(--gold)}
+.ml-meta{color:var(--dim)}
+
+/* ── 8. 标签 / 指示灯 / 分隔线 ─────────────────────────────── */
+.gl-lock,.us-ver,.us-link,.pf,.logobar,.gt-player{color:var(--dim)}
+.us-link{color:var(--orange-300)}
+.us-link:hover{color:var(--orange-200)}
+.us-dot{box-shadow:0 0 8px var(--orange-400)}
+.logobar .rec{background:var(--peach);box-shadow:0 0 10px var(--peach)}
+.pf{border-top:none}
+.updstrip{border:none}
+
+/* ── 9. 主菜单：圆角视频 + 橙子切片 ────────────────────────── */
+.logobar{letter-spacing:.18em}
+.viewport{
+  position:relative;overflow:hidden;
+  border:none;
+  border-radius:26px !important;
+  background:#140a05;
+  box-shadow:0 18px 42px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,236,214,.12);
+}
+.viewport video{filter:sepia(.28) saturate(1.4) contrast(1.04) brightness(.97)}
+.viewport::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,138,61,.10),transparent 35%,transparent 72%,rgba(255,111,145,.12));
+}
+/* 橙子切片：锥形渐变 + 半透明中心，作为纯装饰 */
+.viewport::before{
+  content:"";position:absolute;right:-46px;bottom:-52px;width:190px;height:190px;z-index:3;pointer-events:none;
+  border-radius:50%;opacity:.32;filter:blur(.4px);
+  background:
+    radial-gradient(circle,rgba(255,245,235,.55) 0 12%,transparent 13%),
+    conic-gradient(from 8deg,
+      rgba(255,178,107,.85) 0 18deg,rgba(255,245,235,.35) 18deg 26deg,
+      rgba(255,162,80,.80) 26deg 44deg,rgba(255,245,235,.35) 44deg 52deg,
+      rgba(255,178,107,.85) 52deg 70deg,rgba(255,245,235,.35) 70deg 78deg,
+      rgba(255,162,80,.80) 78deg 96deg,rgba(255,245,235,.35) 96deg 104deg,
+      rgba(255,178,107,.85) 104deg 122deg,rgba(255,245,235,.35) 122deg 130deg,
+      rgba(255,162,80,.80) 130deg 148deg,rgba(255,245,235,.35) 148deg 156deg,
+      rgba(255,178,107,.85) 156deg 174deg,rgba(255,245,235,.35) 174deg 182deg,
+      rgba(255,162,80,.80) 182deg 200deg,rgba(255,245,235,.35) 200deg 208deg,
+      rgba(255,178,107,.85) 208deg 226deg,rgba(255,245,235,.35) 226deg 234deg,
+      rgba(255,162,80,.80) 234deg 252deg,rgba(255,245,235,.35) 252deg 260deg,
+      rgba(255,178,107,.85) 260deg 278deg,rgba(255,245,235,.35) 278deg 286deg,
+      rgba(255,162,80,.80) 286deg 304deg,rgba(255,245,235,.35) 304deg 312deg,
+      rgba(255,178,107,.85) 312deg 330deg,rgba(255,245,235,.35) 330deg 338deg,
+      rgba(255,162,80,.80) 338deg 356deg,rgba(255,245,235,.35) 356deg 364deg);
+  -webkit-mask:radial-gradient(circle,#000 64%,transparent 65%);
+  mask:radial-gradient(circle,#000 64%,transparent 65%);
+}
+.mbtn .txt .cn{letter-spacing:.04em}
+
+/* ── 10. 加载 / 闪屏 ────────────────────────────────────────── */
+.game-empty,.splash{background:#160a05}
+.splash-logo{
+  color:var(--orange-200);
+  text-shadow:0 0 24px rgba(255,138,61,.55),0 0 70px rgba(255,111,145,.28);
+}
+.splash-sub,.splash-foot{color:var(--text-2)}
+.splash-bar{background:rgba(255,178,107,.16);height:6px;border-radius:999px !important;overflow:hidden}
+.splash-bar-fill{background:linear-gradient(90deg,var(--orange-200),var(--peach));border-radius:999px !important}
+
+/* ── 11. 预览 ───────────────────────────────────────────────── */
+.cfg-map-preview img,.gd-map img,.gc-preview img{image-rendering:auto}
+.cfg-map-preview::after,.gd-map::after,.gc-preview::after{content:none}

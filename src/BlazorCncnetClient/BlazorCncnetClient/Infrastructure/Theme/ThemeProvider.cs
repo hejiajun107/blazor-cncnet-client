@@ -19,6 +19,7 @@ namespace BlazorCncnetClient.Infrastructure.Theme;
 ///   · ra      — 战场指挥 · 废土工业终端（随包 css/themes/command.css，按外部主题链路注入）
 ///   · console — 控制台终端（随包 css/themes/console.css，按外部主题链路注入）
 ///   · cyberpunk — 赛博朋克（随包 css/themes/cyberpunk.css，按外部主题链路注入）
+///   · orange  — 活力橙（随包 css/themes/orange.css，按外部主题链路注入）
 /// 外部主题（F1，MOD 可定制）：ClientDefinitions.ini [Themes] 节声明 key=游戏根目录相对主题目录；
 /// 目录约定含 theme.css（覆盖 design tokens 整体换肤，url() 相对资源经 GameContentServer 伺服）
 /// 与可选 theme.ini（[Theme] Name/Hint 中文名）。
@@ -41,6 +42,9 @@ public sealed class ThemeProvider : IThemeProvider
     /// <summary>内置「赛博朋克」主题的随包 CSS（相对 index.html；版本号用于 WebView 缓存失效）。</summary>
     private const string CYBERPUNK_THEME_CSS = "css/themes/cyberpunk.css?v=20261209a";
 
+    /// <summary>内置「活力橙」主题的随包 CSS（相对 index.html；版本号用于 WebView 缓存失效）。</summary>
+    private const string ORANGE_THEME_CSS = "css/themes/orange.css?v=20261209b";
+
     /// <summary>浏览器可直接播放的音频扩展名（原版 .wma 不被 Chromium 支持，故按此顺序探测同名文件）。</summary>
     private static readonly string[] WEB_AUDIO_EXTENSIONS = [".mp3", ".ogg", ".wav"];
 
@@ -52,12 +56,13 @@ public sealed class ThemeProvider : IThemeProvider
         UiText.T("Theme.RaName", "Battlefield Command"), UiText.T("Theme.RaHint", "Wasteland · industrial terminal"));
     private static readonly ThemeInfo Console = new("console", "控制台终端", string.Empty);
     private static readonly ThemeInfo Cyberpunk = new("cyberpunk", "赛博朋克", string.Empty);
+    private static readonly ThemeInfo Orange = new("orange", "活力橙", string.Empty);
 
     private readonly IJSRuntime _js;
     private readonly ILogger<ThemeProvider> _logger;
     private readonly UiDefinitionService _uiDefs;
     private readonly GameContentServer _content;
-    private readonly List<ThemeInfo> _themes = [Menu, Inner, Ra, Console, Cyberpunk];
+    private readonly List<ThemeInfo> _themes = [Menu, Inner, Ra, Console, Cyberpunk, Orange];
     private readonly Dictionary<string, string> _externalCss = new(StringComparer.OrdinalIgnoreCase);
     private ThemeInfo _current = Menu;
     private bool _initialized;
@@ -97,6 +102,7 @@ public sealed class ThemeProvider : IThemeProvider
             _externalCss[Ra.Key] = COMMAND_THEME_CSS;
             _externalCss[Console.Key] = CONSOLE_THEME_CSS;
             _externalCss[Cyberpunk.Key] = CYBERPUNK_THEME_CSS;
+            _externalCss[Orange.Key] = ORANGE_THEME_CSS;
             // [UI] HiddenThemes：MOD 可隐藏内置主题（menu/inner/ra）或外部主题
             ApplyHiddenThemes();
             // 权威来源：settings INI [MultiPlayer] Theme（spec §6.10 方案 A）；

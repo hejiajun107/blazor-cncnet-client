@@ -31,7 +31,7 @@
             // 外部主题：注入 <link> 覆盖设计 tokens，并清除内置 data-theme 以整体换肤。
             // 内置 link 主题（ra / console）同样走 <link>，但保留 data-theme，便于插件按
             // :root[data-theme="ra"|"console"] 覆盖变量。
-            if (key === 'ra' || key === 'console' || key === 'cyberpunk') document.documentElement.dataset.theme = key;
+            if (key === 'ra' || key === 'console' || key === 'cyberpunk' || key === 'orange') document.documentElement.dataset.theme = key;
             else document.documentElement.removeAttribute('data-theme');
             if (!link) {
                 link = document.createElement('link');
