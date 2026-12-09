@@ -1,0 +1,254 @@
+/* ════════════════════════════════════════════════════════════════
+   赛博朋克（内置主题，key = cyberpunk）
+   ────────────────────────────────────────────────────────────────
+   随客户端 wwwroot 打包，由 ThemeProvider 以 <link> 注入（与外部主题同一条链路）。
+   霓虹青 / 品红 / 电子黄，切角面板、发光描边、网格与扫描线、故障感标题。
+   无图片、无外部依赖。
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 设计变量 ─────────────────────────────────────────────── */
+:root{
+  --cyber-bg:#05020f;
+  --cyber-bg-2:#0a0420;
+  --cyber-cyan:#00f0ff;
+  --cyber-cyan-soft:#9bffff;
+  --cyber-magenta:#ff2bd6;
+  --cyber-yellow:#ffe600;
+  --cyber-violet:#b44dff;
+  --cyber-red:#ff2b5e;
+
+  /* 宿主语义位 */
+  --cyan:var(--cyber-cyan); --cyan-soft:var(--cyber-cyan-soft); --cyan-deep:#052033;
+  --bg-0:var(--cyber-bg); --bg-1:var(--cyber-bg-2); --panel:rgba(12,4,32,.72);
+  --line:rgba(0,240,255,.30); --text:#eaf7ff; --text-2:#9fdcff; --text-3:#5b4b8f; --dim:#8f6bd8;
+  --blue:#2f7bff; --violet:var(--cyber-violet);
+  --gold:var(--cyber-yellow); --red:var(--cyber-red); --ok:#00ffa3;
+  --surface-well:#03010a; --surface-field:#080218; --surface-popup:#0d0424; --surface-button:#12082e;
+  --button-primary:linear-gradient(100deg,rgba(0,240,255,.30),rgba(255,43,214,.30));
+  --rad:0;
+}
+
+/* ── 2. 基础与背景 ───────────────────────────────────────────── */
+html{color-scheme:dark}
+*,*::before,*::after{border-radius:0 !important}
+body{background:var(--cyber-bg);color:var(--text)}
+#bg-canvas{opacity:.55}
+.aurora{display:block;opacity:.5;filter:blur(90px)}
+.grid{
+  opacity:.24;
+  background-image:
+    linear-gradient(rgba(0,240,255,.10) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,43,214,.10) 1px,transparent 1px);
+  background-size:40px 40px;
+}
+.scan{
+  display:block;opacity:.12;animation:none;mix-blend-mode:overlay;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.6) 0 1px,transparent 1px 3px);
+}
+.vig{box-shadow:inset 0 0 280px 70px rgba(0,0,0,.82)}
+a,.btn-link{color:var(--cyber-cyan)}
+::selection{background:var(--cyber-magenta);color:#04010c}
+:focus-visible{outline:1px solid var(--cyber-cyan);outline-offset:2px}
+
+/* 霓虹滚动条 */
+*{scrollbar-width:thin;scrollbar-color:var(--cyber-cyan) #03010a}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:#03010a;border-left:1px solid rgba(255,43,214,.18)}
+*::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--cyber-cyan),var(--cyber-magenta));border:2px solid #03010a;border-radius:0}
+*::-webkit-scrollbar-thumb:hover{background:var(--cyber-cyan-soft)}
+*::-webkit-scrollbar-corner{background:#03010a}
+
+/* ── 3. 面板：切角 + 霓虹描边 ───────────────────────────────── */
+.panel,.lb-panel,.gl-panel,.set-panel,.msgbox,.game-detail,.cr-panel,.pm-panel,
+.gload-center,.env-check,.stats-total,
+.lobby-top,.groom-top,.groom-actions,.settings-top,.set-bar,.stats-toolbar,.tunnel-bar,.updstrip,
+.set-nav,.ge-box,.eo-ally,.inv-toast,.icon-sel-list,.cmd-hint,.ctx-menu,.lt-chan-menu{
+  background:linear-gradient(160deg,rgba(16,6,40,.90),rgba(5,2,15,.94));
+  border:1px solid rgba(0,240,255,.34);
+  border-radius:0 !important;
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));
+  box-shadow:inset 0 0 26px rgba(0,240,255,.06);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  position:relative;
+}
+.panel::before,.lb-panel::before,.gl-panel::before,.set-panel::before,.msgbox::before,
+.game-detail::before,.cr-panel::before,.pm-panel::before,.gload-center::before,
+.env-check::before,.stats-total::before,
+.lobby-top::before,.groom-top::before,.groom-actions::before,.settings-top::before,
+.set-bar::before,.stats-toolbar::before,.tunnel-bar::before,.updstrip::before,
+.set-nav::before,.ge-box::before,.eo-ally::before,.inv-toast::before,.icon-sel-list::before,
+.cmd-hint::before,.ctx-menu::before,.lt-chan-menu::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(90deg,var(--cyber-cyan),transparent 46%) top/100% 1px no-repeat,
+    linear-gradient(270deg,var(--cyber-magenta),transparent 46%) bottom/100% 1px no-repeat;
+  opacity:.9;
+}
+.panel::after,.lb-panel::after,.gl-panel::after,.set-panel::after,.msgbox::after,
+.game-detail::after,.cr-panel::after,.pm-panel::after,.gload-center::after,
+.env-check::after,.stats-total::after,
+.lobby-top::after,.groom-top::after,.groom-actions::after,.settings-top::after,
+.set-bar::after,.stats-toolbar::after,.tunnel-bar::after,.updstrip::after{
+  content:none;
+}
+
+/* 凹槽 / 信息块 */
+.cfg-map-preview,.gd-map,.gc-preview,.map-list{
+  background:#03010a;
+  border:1px solid rgba(0,240,255,.22);
+  border-radius:0 !important;
+  box-shadow:inset 0 0 28px rgba(0,0,0,.85);
+}
+.map-info,.map-info.compact,.cd-desc,.load-detail,.replay-options{
+  border:1px dashed rgba(255,43,214,.35);border-radius:0 !important;background:rgba(0,0,0,.4);
+}
+.lb-filters,.camp-tags{
+  background:rgba(0,0,0,.38);border-bottom:1px solid rgba(255,43,214,.28);
+}
+
+/* ── 4. 标题带：霓虹渐变字 ──────────────────────────────────── */
+.panel .ph,.lb-ph,.gl-ph,.mb-head,.gd-head,.cr-head,.pm-head{
+  background:linear-gradient(90deg,rgba(0,240,255,.14),transparent 62%);
+  border-bottom:1px solid rgba(255,43,214,.34);
+  box-shadow:none;
+  color:var(--cyber-cyan-soft);
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  text-shadow:0 0 8px rgba(0,240,255,.55);
+}
+.panel .ph::before,.gl-ph::before,.lb-ph::before{content:"// ";color:var(--cyber-magenta)}
+.panel .ph span{color:var(--cyber-cyan-soft)}
+.gl-ph em,.lb-ph em{color:var(--cyber-yellow);text-shadow:0 0 8px rgba(255,230,0,.45)}
+.gt-title,.mb-title{color:var(--text);letter-spacing:.06em}
+.gt-en,.mb-en{color:var(--dim)}
+.gt-badge{
+  background:linear-gradient(100deg,rgba(0,240,255,.18),rgba(255,43,214,.18));
+  border:1px solid var(--cyber-magenta);
+  color:var(--cyber-cyan-soft);
+  text-transform:uppercase;letter-spacing:.12em;
+  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);
+}
+.gt-badge.host{border-color:var(--cyber-yellow);color:var(--cyber-yellow)}
+
+/* ── 5. 按钮：霓虹描边 + 反色 ───────────────────────────────── */
+.mbtn,.mb-btn,.mt-btn,.gl-reset,.set-nav-item,.lb-btn,.gop-close,.gop-btn,
+.icon-sel-trigger,.inv-toast button,.ctx-item{
+  background:rgba(10,3,28,.72);
+  border:1px solid rgba(0,240,255,.42);
+  color:var(--cyber-cyan-soft);
+  border-radius:0 !important;
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));
+  box-shadow:inset 0 0 14px rgba(0,240,255,.08);
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  backdrop-filter:none;
+}
+.mbtn:hover,.mb-btn:hover,.mt-btn:hover,.gl-reset:hover,.set-nav-item:hover,
+.lb-btn:hover,.gop-close:hover,.gop-btn:hover,.icon-sel-trigger:hover,.ctx-item:hover{
+  background:var(--cyber-cyan);
+  border-color:var(--cyber-cyan);
+  color:#04010c;
+  box-shadow:0 0 18px rgba(0,240,255,.5);
+}
+.mbtn.primary,.mb-btn.primary,.btn.primary{
+  background:linear-gradient(100deg,var(--cyber-cyan),var(--cyber-magenta));
+  border-color:transparent;
+  color:#04010c;
+}
+.mbtn.primary:hover,.mb-btn.primary:hover{
+  background:linear-gradient(100deg,var(--cyber-cyan-soft),var(--cyber-magenta));
+  box-shadow:0 0 22px rgba(255,43,214,.5);
+}
+.mbtn .ic,.mbtn .go{color:var(--cyber-magenta)}
+.mbtn:hover .ic,.mbtn:hover .go{color:#04010c}
+.mbtn:disabled,.mb-btn:disabled,.mt-btn:disabled{opacity:.35}
+.mt-btn.on{background:rgba(255,43,214,.18);border-color:var(--cyber-magenta);color:var(--cyber-magenta)}
+
+/* ── 6. 表单控件 ─────────────────────────────────────────────── */
+input,select,textarea,
+.gl-select,.gl-input,.icon-sel-trigger{
+  background:var(--surface-field);
+  border:1px solid rgba(0,240,255,.34);
+  border-radius:0 !important;
+  color:var(--text);
+  box-shadow:none;
+  accent-color:var(--cyber-cyan);
+}
+input:focus,select:focus,textarea:focus,
+.gl-select:focus,.gl-input:focus{
+  outline:1px solid var(--cyber-cyan);outline-offset:1px;
+  box-shadow:0 0 12px rgba(0,240,255,.3);
+}
+input::placeholder,textarea::placeholder{color:var(--dim)}
+select option{background:#080218;color:var(--text)}
+.icon-sel-list{background:#080218}
+.icon-sel-item:hover{background:rgba(0,240,255,.12)}
+.icon-sel-item.on{background:rgba(255,43,214,.22);box-shadow:inset 2px 0 0 var(--cyber-magenta)}
+
+/* ── 7. 列表行 / 表格 ───────────────────────────────────────── */
+.map-list-item,.lb-row,.gl-tr,.stats-row,.load-row,.rep-row{border-radius:0 !important}
+.map-list-item:hover,.lb-row:hover,.gl-tr:hover,.stats-row:hover{background:rgba(0,240,255,.08)}
+.map-list-item.sel,.lb-row.sel,.stats-row.sel{
+  background:linear-gradient(90deg,rgba(255,43,214,.30),rgba(0,240,255,.12));
+  box-shadow:inset 3px 0 0 var(--cyber-magenta);
+  color:var(--text);
+}
+.map-list-item.sel .ml-name::before{content:"> ";color:var(--cyber-yellow)}
+.map-list-item.fav .ml-star{color:var(--cyber-yellow)}
+.gl-tr{border-bottom:1px solid rgba(0,240,255,.10)}
+.gl-tr-head{color:var(--dim);border-bottom:1px solid rgba(0,240,255,.30)}
+.gl-tr.human{background:rgba(0,240,255,.05)}
+.slot-host{color:var(--cyber-yellow)}
+.ml-meta{color:var(--dim)}
+
+/* ── 8. 标签 / 指示灯 / 分隔线 ──────────────────────────────── */
+.gl-lock,.us-ver,.us-link,.pf,.logobar,.gt-player{color:var(--dim)}
+.us-link{color:var(--cyber-cyan)}
+.us-link:hover{color:var(--cyber-cyan-soft)}
+.us-dot{box-shadow:0 0 10px var(--cyber-cyan)}
+.logobar .rec{background:var(--cyber-magenta);box-shadow:0 0 10px var(--cyber-magenta)}
+.pf{border-top:1px solid rgba(255,43,214,.24)}
+.updstrip{border-color:rgba(0,240,255,.24)}
+
+/* ── 9. 主菜单：霓虹视频 ────────────────────────────────────── */
+.logobar{letter-spacing:.22em;text-shadow:0 0 10px rgba(0,240,255,.5)}
+.logobar::before{content:"> ";color:var(--cyber-magenta)}
+.viewport{
+  position:relative;overflow:hidden;
+  border:1px solid rgba(255,43,214,.5);background:#03010a;
+  clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,18px 100%,0 calc(100% - 18px));
+  box-shadow:inset 0 0 40px rgba(0,240,255,.10);
+}
+.viewport video{
+  filter:saturate(1.7) contrast(1.12) brightness(.9) hue-rotate(-18deg);
+}
+.viewport::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:
+    repeating-linear-gradient(0deg,rgba(0,0,0,.35) 0 1px,transparent 1px 3px),
+    linear-gradient(90deg,rgba(0,240,255,.16),transparent 30%,transparent 70%,rgba(255,43,214,.16));
+}
+.mbtn .txt .cn{letter-spacing:.06em}
+
+/* ── 10. 加载 / 闪屏：故障字 ────────────────────────────────── */
+.game-empty,.splash{background:var(--cyber-bg)}
+.splash-media{display:none}
+.splash-logo{
+  color:var(--cyber-cyan);
+  text-shadow:0 0 10px var(--cyber-cyan),3px 0 0 rgba(255,43,214,.85),-3px 0 0 rgba(0,240,255,.85);
+  letter-spacing:.14em;
+  animation:cyber-glitch 2.6s steps(2,end) infinite;
+}
+.splash-sub,.splash-foot{color:var(--dim);letter-spacing:.22em}
+.splash-bar{background:rgba(0,240,255,.12);border:1px solid rgba(0,240,255,.34);height:4px;border-radius:0 !important}
+.splash-bar-fill{background:linear-gradient(90deg,var(--cyber-cyan),var(--cyber-magenta));border-radius:0 !important}
+@keyframes cyber-glitch{
+  0%,92%,100%{transform:none;text-shadow:0 0 10px var(--cyber-cyan),3px 0 0 rgba(255,43,214,.85),-3px 0 0 rgba(0,240,255,.85)}
+  93%{transform:translateX(-2px);text-shadow:-4px 0 0 var(--cyber-magenta),4px 0 0 var(--cyber-cyan)}
+  95%{transform:translateX(2px);text-shadow:4px 0 0 var(--cyber-magenta),-4px 0 0 var(--cyber-cyan)}
+  97%{transform:translateX(-1px)}
+}
+
+/* ── 11. 预览 / 画布 ────────────────────────────────────────── */
+.cfg-map-preview img,.gd-map img,.gc-preview img{image-rendering:pixelated}
+.cfg-map-preview::after,.gd-map::after,.gc-preview::after{content:none}
