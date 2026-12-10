@@ -20,8 +20,8 @@
 
   <ItemGroup>
     <!-- 自描述 + 样式随生成输出，便于直接取 bin 目录内产物部署到 Plugins/hello-plugin/ -->
-    <Content Include="plugin.ini" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="plugin.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="plugin.ini" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="plugin.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

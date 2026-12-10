@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Blazor CnCNet Client Plugin Center catalog",
+  "type": "object",
+  "required": ["schemaVersion", "plugins"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "updatedAt": { "type": "string", "format": "date" },
+    "plugins": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/plugin" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+    "path": { "type": "string", "pattern": "^(?!(?:.*\\/)?\\.{1,2}(?:\\/|$))[^\\\\/:\\x00-\\x1f]+(?:/[^\\\\/:\\x00-\\x1f]+)*$" },
+    "text": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "zh": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["id", "name", "repo"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/text" },
+        "summary": { "$ref": "#/$defs/text" },
+        "repo": { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/?$" },
+        "branch": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "^[A-Za-z0-9_./-]+$" }], "default": "main" },
+        "author": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "license": { "type": "string" },
+        "minClientVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+){0,2}$" },
+        "minApiVersion": { "type": "integer", "minimum": 1 },
+        "readme": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "zh": { "$ref": "#/$defs/path" },
+            "en": { "$ref": "#/$defs/path" }
+          }
+        },
+        "release": {
+          "type": "object",
+          "required": ["url"],
+          "additionalProperties": false,
+          "properties": {
+            "url": { "type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[^/?#]+\\.[zZ][iI][pP]$" }
+          }
+        },
+        "build": {
+          "type": "object",
+          "required": ["project", "targetFramework"],
+          "additionalProperties": false,
+          "properties": {
+            "project": { "allOf": [{ "$ref": "#/$defs/path" }, { "pattern": "\\.[cC][sS][pP][rR][oO][jJ]$" }] },
+            "configuration": { "$ref": "#/$defs/id", "default": "Release" },
+            "targetFramework": { "type": "string", "pattern": "^net[1-9][0-9]?\\.[0-9]+(-[a-zA-Z][a-zA-Z0-9.]*)?$" },
+            "output": { "$ref": "#/$defs/path" },
+            "pluginId": { "$ref": "#/$defs/id" }
+          }
+        }
+      }
+    }
+  }
+}

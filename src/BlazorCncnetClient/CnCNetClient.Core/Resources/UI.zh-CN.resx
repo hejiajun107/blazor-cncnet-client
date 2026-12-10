@@ -184,6 +184,9 @@
   <data name="Client:UI:MainMenu.credits" xml:space="preserve">
     <value>鸣谢</value>
   </data>
+  <data name="Client:UI:MainMenu.plugincenter" xml:space="preserve">
+    <value>插件中心</value>
+  </data>
   <data name="Client:UI:MainMenu.extras" xml:space="preserve">
     <value>附加功能</value>
   </data>

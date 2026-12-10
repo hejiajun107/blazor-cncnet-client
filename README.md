@@ -100,3 +100,7 @@ tools/                    # 发布与自更新工具
 
 - CnCNet / Rampastring：上游客户端与网络协议
 - Westwood Studios / EA：Command & Conquer 系列游戏本体
+
+## 插件中心
+
+主菜单默认提供[插件中心](docs/plugin-center.md)，可查看目录、安装插件和管理已安装版本。

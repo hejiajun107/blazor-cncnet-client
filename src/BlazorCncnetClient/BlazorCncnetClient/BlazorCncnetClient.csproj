@@ -10,6 +10,8 @@
 </PropertyGroup>
 
 	<ItemGroup>
+		<Content Include="../../../plugin-center/plugin-catalog.json" Link="PluginCenter/plugin-catalog.json"
+		         CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
 		<Content Update="wwwroot/**">
 			<CopyToOutputDirectory>Always</CopyToOutputDirectory>
 		</Content>
@@ -27,6 +29,7 @@
 	  <PackageReference Include="InfiniLore.InfiniFrame" Version="0.60.0" />
 	  <PackageReference Include="InfiniLore.InfiniFrame.Blazor" Version="0.60.0" />
 	  <PackageReference Include="InfiniLore.InfiniFrame.BlazorWebView" Version="0.60.0" />
+	  <PackageReference Include="Markdig" Version="1.6.0" />
 	  <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
 	</ItemGroup>
 

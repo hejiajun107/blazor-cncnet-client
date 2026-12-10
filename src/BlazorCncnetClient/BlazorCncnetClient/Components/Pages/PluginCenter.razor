@@ -1,0 +1,390 @@
+@page "/plugin-center"
+@implements IDisposable
+@inject NavigationManager Nav
+@inject ITranslationService Translation
+@inject UiDefinitionService Ui
+@inject PluginCenterDefinitionService Definitions
+@inject PluginCenterCatalogService Catalog
+@inject PluginCenterStateStore State
+@inject PluginInstallService Installer
+@inject GitHubSourceService GitHub
+@inject MarkdownRenderer Markdown
+@inject ExtrasService Extras
+@inject MessageBoxService Confirm
+@inject IJSRuntime JS
+
+<div class="plugin-center">
+    <header class="plugin-center-header">
+        <button class="pc-button" @onclick='() => Nav.NavigateTo("/")'>@T("返回主菜单", "Main Menu")</button>
+        <h1>@T("插件中心", "Plugin Center")</h1>
+        <div class="plugin-operations" role="group" aria-label="@T("目录语言", "Catalog language")">
+            <button class="pc-button" aria-pressed="@Aria(_chinese)" @onclick="() => SetLanguageAsync(true)">中文</button>
+            <button class="pc-button" aria-pressed="@Aria(!_chinese)" @onclick="() => SetLanguageAsync(false)">English</button>
+        </div>
+    </header>
+
+    @if (_hidden)
+    {
+        <p role="status">@T("插件中心未启用。", "Plugin Center is disabled.")</p>
+    }
+    else if (_catalogError is not null)
+    {
+        <div class="gl-panel plugin-message" role="alert">
+            <p>@T("无法读取插件目录。", "Could not load the plugin catalog.")</p>
+            <pre>@_catalogError</pre>
+        </div>
+    }
+    else
+    {
+        <div class="plugin-center-grid">
+            <section class="gl-panel plugin-list" aria-label="@T("插件目录", "Plugin catalog")">
+                @if (_entries.Count == 0)
+                {
+                    <p class="plugin-message">@T("目录中暂无插件。", "The catalog is empty.")</p>
+                }
+                @foreach (var entry in _entries)
+                {
+                    <button class="plugin-list-item" @key="entry.Id" aria-pressed="@Aria(entry == _selected)" disabled="@Busy"
+                            @onclick="() => SelectAsync(entry)">
+                        <strong>@entry.Name.In(_chinese)</strong>
+                        <span class="plugin-summary">@entry.Summary?.In(_chinese)</span>
+                        <span class="plugin-tags">
+                            <span class="plugin-status">@_statuses[entry.Id]</span>
+                            @foreach (var tag in entry.Tags ?? [])
+                            {
+                                <span>@tag</span>
+                            }
+                        </span>
+                    </button>
+                }
+            </section>
+
+            <section class="gl-panel plugin-detail" aria-label="@T("插件详情", "Plugin details")">
+                @if (_selected is not { } selected)
+                {
+                    <p>@T("选择一个插件查看详情。", "Select a plugin to view its details.")</p>
+                }
+                else
+                {
+                    <h2>@selected.Name.In(_chinese)</h2>
+                    @if (selected.Name.In(!_chinese) != selected.Name.In(_chinese))
+                    {
+                        <p class="plugin-secondary">@selected.Name.In(!_chinese)</p>
+                    }
+                    <p>@selected.Summary?.In(_chinese)</p>
+                    @if (selected.Summary is { } summary && summary.In(!_chinese) != summary.In(_chinese))
+                    {
+                        <p class="plugin-secondary">@summary.In(!_chinese)</p>
+                    }
+                    <dl class="plugin-metadata">
+                        <dt>@T("作者", "Author")</dt><dd>@Author(selected)</dd>
+                        <dt>@T("许可证", "License")</dt><dd>@(selected.License ?? "—")</dd>
+                        <dt>@T("仓库", "Repository")</dt>
+                        <dd><button class="plugin-link" @onclick="() => OpenUrl(selected.Repo)">@selected.Repo</button></dd>
+                    </dl>
+                    @if (!selected.Compatible)
+                    {
+                        <p role="status">@T("当前客户端版本与此插件不兼容。", "This plugin requires a different client or plugin API version.")</p>
+                    }
+                    <div class="plugin-operations">
+                        <button class="pc-button" disabled="@Busy" @onclick="() => DownloadAsync(selected)">@T("下载源码", "Download Source")</button>
+                        @if (Installer.CanInstall(selected))
+                        {
+                            <button class="pc-button" disabled="@Busy" @onclick="() => InstallAsync(selected)">
+                                @(IsInstalled(selected) ? T("更新", "Update") : T("下载并安装", "Download & Install"))
+                            </button>
+                        }
+                        @if (IsInstalled(selected))
+                        {
+                            <button class="pc-button" disabled="@Busy" @onclick="() => UninstallAsync(selected)">@T("卸载", "Uninstall")</button>
+                        }
+                        @if (Busy)
+                        {
+                            <button class="pc-button" @onclick="Cancel">@T("取消", "Cancel")</button>
+                        }
+                    </div>
+                    @if (_notice is not null)
+                    {
+                        <p role="status" class="plugin-notice">@_notice</p>
+                    }
+                    @if (_error is not null)
+                    {
+                        <p role="alert" class="plugin-notice">@T("操作失败", "Operation failed") — @_error</p>
+                        @if (_error.Contains("dotnet.microsoft.com/download", StringComparison.Ordinal))
+                        {
+                            <button class="plugin-link" @onclick='() => OpenUrl("https://dotnet.microsoft.com/download")'>@T("下载 .NET SDK", "Download the .NET SDK")</button>
+                        }
+                    }
+                    @if (_logPath is not null)
+                    {
+                        <details open class="plugin-log">
+                            <summary>@T("构建与安装日志", "Build and install log")</summary>
+                            <pre @ref="_logElement">@LogText</pre>
+                            <button class="plugin-link" @onclick="OpenLog">@T("打开日志", "Open Log")</button>
+                            <div class="plugin-secondary">@_logPath</div>
+                        </details>
+                    }
+
+                    <section class="plugin-readme" aria-label="README" aria-busy="@Aria(_reading)">
+                        @if (_reading)
+                        {
+                            <p role="status">@T("正在读取 README…", "Loading README…")</p>
+                        }
+                        else if (_readmeError is not null)
+                        {
+                            <p role="status">@_readmeError</p>
+                            <button class="pc-button" @onclick="ReadSelectedAsync">@T("重试 README", "Retry README")</button>
+                        }
+                        else if (_readmeHtml is not null)
+                        {
+                            @((MarkupString)_readmeHtml)
+                        }
+                        else if (_readmeText is not null)
+                        {
+                            <pre>@_readmeText</pre>
+                        }
+                    </section>
+                }
+            </section>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Queue<string> _log = new();
+    private CancellationTokenSource? _action, _read;
+    private IReadOnlyList<PluginCenterEntry> _entries = [];
+    private IReadOnlyDictionary<string, PluginCenterInstallation> _history = new Dictionary<string, PluginCenterInstallation>();
+    private readonly Dictionary<string, string?> _installed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _statuses = new(StringComparer.OrdinalIgnoreCase);
+    private PluginCenterEntry? _selected;
+    private string? _catalogError, _notice, _error, _readmeError, _readmeText, _readmeHtml, _logPath;
+    private ElementReference _logElement;
+    private IJSObjectReference? _module;
+    private bool _hidden, _chinese, _reading, _confirming, _disposed, _scrollLog;
+    private long _nextLogRefresh;
+    private bool Busy => _action is not null || _confirming;
+
+    protected override void OnInitialized()
+    {
+        _chinese = Translation.Current.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        _hidden = Ui.HiddenMenus.Contains("plugincenter") || !Ui.IsMainMenuEntryVisible("plugincenter") ||
+            !Ui.IsMainMenuEntryEnabled("plugincenter");
+        if (_hidden) return;
+        try
+        {
+            (_, _entries) = Catalog.Load();
+            RefreshStatuses();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+        {
+            _catalogError = ex.Message;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_scrollLog || _disposed) return;
+        _scrollLog = false;
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./scripts/plugin-center.js");
+        if (!_disposed) await _module.InvokeVoidAsync("scrollLog", _logElement);
+    }
+
+    private async Task SelectAsync(PluginCenterEntry entry)
+    {
+        _selected = entry;
+        _notice = _error = _logPath = null;
+        lock (_log) _log.Clear();
+        await ReadSelectedAsync();
+    }
+
+    private async Task SetLanguageAsync(bool chinese)
+    {
+        if (_chinese == chinese) return;
+        _chinese = chinese;
+        UpdateStatusLabels();
+        await ReadSelectedAsync();
+    }
+
+    private async Task ReadSelectedAsync()
+    {
+        if (_selected is not { } entry) return;
+        _read?.Cancel();
+        using var read = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _read = read;
+        _reading = true;
+        _readmeError = _readmeHtml = _readmeText = null;
+        string path = entry.Readme?.In(_chinese, "README.md") ?? "README.md";
+        try
+        {
+            string markdown = await GitHub.ReadReadmeAsync(entry, path, read.Token);
+            if (read.IsCancellationRequested || _read != read) return;
+            _readmeText = markdown;
+            try { _readmeHtml = Markdown.Render(markdown, entry.ReadmeUrl(path)); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+            {
+                _readmeHtml = null;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or OperationCanceledException)
+        {
+            if (!read.IsCancellationRequested && _read == read)
+                _readmeError = T("无法读取 README。请检查网络、代理或仓库中的文件路径。", "Could not load the README. Check the network, proxy, or repository path.");
+        }
+        finally
+        {
+            if (_read == read)
+            {
+                _reading = false;
+                _read = null;
+            }
+        }
+    }
+
+    private async Task DownloadAsync(PluginCenterEntry entry) => await RunAsync(async token =>
+    {
+        string path = await Installer.DownloadAsync(entry, _ => { }, token);
+        return T("源码已下载到 ", "Source downloaded to ") + path;
+    });
+
+    private async Task InstallAsync(PluginCenterEntry entry)
+    {
+        bool mayBuild = Definitions.Options.AllowBuild && entry.Build is not null;
+        string action = entry.Release is not null
+            ? T("先下载预编译包并安装。", "Download and install the prebuilt package first.")
+            : T("下载源码、在本机编译并安装。", "Download, build locally and install.");
+        if (mayBuild && entry.Release is not null)
+            action += "\n" + T("预编译包不可用时，会下载源码并在本机编译。", "If the prebuilt package is unavailable, download and build the source locally.");
+        if (mayBuild)
+            action += "\n" + T("本机编译会执行第三方 MSBuild 目标。", "Building locally executes third-party MSBuild targets.");
+        string trust = T("请确认你信任此来源。插件将在下次启动时加载。", "Confirm that you trust this source. The plugin loads the next time you start the client.");
+        string source = entry.Release?.Url ?? entry.SourceUrl.AbsoluteUri;
+        if (!await AskAsync(T("确认安装", "Confirm Installation"), $"{Author(entry)}\n{entry.Repo}\n{source}\n\n{action}\n{trust}")) return;
+        await RunAsync(async token =>
+        {
+            await Installer.InstallAsync(entry, AddLog, path =>
+            {
+                _ = InvokeAsync(() =>
+                {
+                    if (_disposed) return;
+                    _logPath = path;
+                    StateHasChanged();
+                });
+            }, token);
+            return T("安装完成。请重启客户端以加载插件。", "Installed. Restart the client to load the plugin.");
+        });
+    }
+
+    private async Task UninstallAsync(PluginCenterEntry entry)
+    {
+        if (!await AskAsync(T("确认卸载", "Confirm Uninstall"),
+            T("将彻底删除已安装的插件目录，无法撤销。", "The installed plugin directory will be permanently deleted.") + "\n" + entry.Name.In(_chinese))) return;
+        await RunAsync(async token =>
+        {
+            bool removed = await Installer.UninstallAsync(entry, token);
+            return removed ? T("已卸载。请重启客户端。", "Uninstalled. Restart the client.") :
+                T("已撤销插件登记。重启客户端后会清理正在使用的文件。", "Plugin unregistered. Restart the client to remove files still in use.");
+        });
+    }
+
+    private async Task<bool> AskAsync(string title, string message)
+    {
+        if (Busy) return false;
+        _confirming = true;
+        try { return await Confirm.ShowAsync(title, message, MessageBoxButtons.YesNo, MessageBoxKind.Confirm) && !_disposed; }
+        finally { _confirming = false; }
+    }
+
+    private async Task RunAsync(Func<CancellationToken, Task<string>> operation)
+    {
+        if (Busy) return;
+        using var action = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _action = action;
+        _notice = _error = _logPath = null;
+        lock (_log) _log.Clear();
+        try { _notice = await Task.Run(() => operation(action.Token), action.Token); }
+        catch (OperationCanceledException) when (action.IsCancellationRequested) { _notice = T("操作已取消。", "Operation canceled."); }
+        catch (OperationCanceledException) { _error = T("网络请求超时，请检查网络或代理。", "Request timed out. Check the network or proxy."); }
+        catch (HttpRequestException ex) { _error = T("请检查网络或代理。", "Check the network or proxy.") + " " + ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or
+            InvalidOperationException or PluginPackageException or TimeoutException or System.Text.Json.JsonException or System.ComponentModel.Win32Exception)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _action = null;
+            if (!_disposed)
+            {
+                try { RefreshStatuses(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
+                {
+                    _error ??= ex.Message;
+                }
+                _scrollLog = _logPath is not null;
+            }
+        }
+    }
+
+    private void AddLog(string line)
+    {
+        lock (_log)
+        {
+            _log.Enqueue(line.Length > 8192 ? line[..8192] + "…" : line);
+            if (_log.Count > 200) _log.Dequeue();
+            if (Environment.TickCount64 < _nextLogRefresh) return;
+            _nextLogRefresh = Environment.TickCount64 + 150;
+        }
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            _scrollLog = true;
+            StateHasChanged();
+        });
+    }
+
+    private string LogText { get { lock (_log) return string.Join('\n', _log); } }
+
+    private void RefreshStatuses()
+    {
+        _history = State.Read();
+        foreach (var entry in _entries) _installed[entry.Id] = Installer.InstalledSource(entry, _history);
+        UpdateStatusLabels();
+    }
+
+    private void UpdateStatusLabels()
+    {
+        foreach (var entry in _entries)
+        {
+            string? previous = _installed.GetValueOrDefault(entry.Id);
+            _statuses[entry.Id] = previous is not null
+                ? previous.Length > 0 && entry.Release is { } release && previous.StartsWith("https://github.com/", StringComparison.Ordinal) &&
+                    !previous.Equals(release.Url, StringComparison.Ordinal)
+                    ? T("有更新", "Update Available") : T("已启用", "Enabled")
+                : Installer.HasSource(entry) ? T("已下载", "Downloaded") : T("未安装", "Not Installed");
+        }
+    }
+
+    private bool IsInstalled(PluginCenterEntry entry) => _installed.GetValueOrDefault(entry.Id) is not null;
+    private string Author(PluginCenterEntry entry) => entry.Author ?? entry.RepoOwner;
+    private string T(string zh, string en) => _chinese ? zh : en;
+    private static string Aria(bool value) => value ? "true" : "false";
+    private void Cancel() => _action?.Cancel();
+    private void OpenUrl(string url) => _error = Extras.OpenUrl(url);
+
+    private void OpenLog()
+    {
+        if (_logPath is not { } path || !File.Exists(path)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { _error = ex.Message; }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+        if (_module is not null) _ = _module.DisposeAsync();
+    }
+}

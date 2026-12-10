@@ -134,6 +134,7 @@ namespace BlazorCncnetClient
             // 扫游戏根 Plugins/（由 Resources/ClientDefinitions.ini [Plugins] 启用），
             // 校验契约版本后 Assembly.LoadFrom 到**默认 ALC**（与宿主共享程序集）。
             // 必须在 Build 前完成；任何插件异常仅禁用该插件并记日志，不阻断启动。
+            PluginInstallService.CleanPendingUninstalls(new PluginCenterDefinitionService());
             var pluginCatalog = new PluginCatalog();
             pluginCatalog.Discover(ProgramConstants.InstallPath);
             appBuilder.Services.AddSingleton(pluginCatalog);

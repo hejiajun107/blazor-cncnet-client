@@ -37,7 +37,7 @@ public sealed class UiDefinitionService
     /// 隐藏的主菜单入口键（逗号分隔，不区分大小写）。
     /// 默认隐藏「lore」（原版客户端无资料库入口，占位项默认不显示）；
     /// MOD 显式写入 HiddenMenus=（空）或省略 lore 即可重新显示。
-    /// 可选：campaign,multiplayer,skirmish,lan,load,lore,stats,settings,mapeditor,credits,extras,exit。
+    /// 可选：campaign,multiplayer,skirmish,lan,load,lore,stats,settings,mapeditor,credits,extras,plugincenter,exit。
     /// </summary>
     public IReadOnlySet<string> HiddenMenus => GetString("HiddenMenus", "lore")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
