@@ -305,6 +305,31 @@ ui.ReplaceSlot("layout.splash", typeof(MySplash));
 
 详细配置与语义见 [splash-screen.md](./splash-screen.md)。
 
+### 2.9 插件自带翻译（多语言）
+
+插件不必把键写进游戏语言包，可在插件目录自带翻译文件，宿主启动时自动合并：
+
+```
+Plugins/<id>/Translations/<locale>.ini              # 推荐（单文件）
+Plugins/<id>/Translations/<locale>/Translation.ini  # 也支持（原版目录习惯）
+```
+
+文件格式与客户端 `Translation.ini` 一致：
+
+```ini
+[Values]
+Plugin:MyPlugin:Title=我的插件
+Plugin:MyPlugin:Hint=按 F2 打开
+```
+
+- **键必须写完整**（`Plugin:<Id>:<key>` 或自定义前缀）。插件代码用同一字符串查表：
+  `"默认文本".L10N("Plugin:MyPlugin:Title")`。
+- 只合并 `Resources/ClientDefinitions.ini [Plugins]` 中**已启用**（值为非空目录）的插件。
+- 区域按客户端当前语言匹配并逐级回退（如 `zh-Hans` → `zh`），不会误用其它语言；缺失键保持默认值。
+- 合并顺序：游戏语言包 → 主题翻译 → 插件自带（按 `[Plugins]` 顺序），同名键后者覆盖。
+- 语言文件在启动时合并，修改后需重启客户端生效。
+- 日志可见 `[plugin-i18n] 已合并插件翻译：<路径>`。
+
 ---
 
 ## 3. 契约 API 参考

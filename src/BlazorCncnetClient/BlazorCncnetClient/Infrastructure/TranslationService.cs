@@ -161,6 +161,7 @@ public sealed class TranslationService : ITranslationService
                 var translation = new Translation(translationFile.FullName, localeCode);
 
                 AppendThemeTranslation(translation, candidate);
+                AppendPluginTranslations(translation, candidate);
 
                 Translation.Instance = translation;
 
@@ -177,7 +178,103 @@ public sealed class TranslationService : ITranslationService
         Logger.Log($"未找到游戏翻译文件：locale={localeCode}, 根目录={ClientConfiguration.Instance.TranslationsFolderPath}, " +
             $"候选={string.Join("/", GetLocaleCandidates(localeCode))}（游戏内文本将显示默认语言）");
 
-        Translation.Instance = new Translation(localeCode);
+        // 即使没有游戏翻译，也要合并插件自带翻译（插件 UI 文案不依赖游戏语言包）
+        var empty = new Translation(localeCode);
+        foreach (string candidate in GetLocaleCandidates(localeCode))
+            AppendPluginTranslations(empty, candidate);
+        Translation.Instance = empty;
+    }
+
+    /// <summary>
+    /// 叠加已启用插件自带的翻译（插件目录约定）：
+    /// <c>Plugins/&lt;dir&gt;/Translations/&lt;locale&gt;.ini</c> 或
+    /// <c>Plugins/&lt;dir&gt;/Translations/&lt;locale&gt;/Translation.ini</c>。
+    /// 文件格式与客户端一致（<c>[Values]</c>），键必须写完整，例如
+    /// <c>Plugin:Tips:Tip.1=...</c>；后加载的值覆盖同名键。
+    /// 插件是否启用以 <c>Resources/ClientDefinitions.ini [Plugins]</c> 为准（空值 = 不启用）。
+    /// </summary>
+    private static void AppendPluginTranslations(Translation translation, string localeCode)
+    {
+        foreach (string pluginDir in GetEnabledPluginDirectories())
+        {
+            foreach (string file in GetPluginTranslationFiles(pluginDir, localeCode))
+            {
+                try
+                {
+                    translation.AppendValuesFromIniFile(file);
+                    Serilog.Log.Information("[plugin-i18n] 已合并插件翻译：{File}", file);
+                }
+                catch (Exception ex)
+                {
+                    Serilog.Log.Warning("[plugin-i18n] 插件翻译加载失败：{File}：{Message}", file, ex.Message);
+                }
+            }
+        }
+    }
+
+    /// <summary>读取 <c>[Plugins]</c> 里启用（值为非空目录且存在）的插件目录。</summary>
+    private static List<string> GetEnabledPluginDirectories()
+    {
+        var result = new List<string>();
+
+        string defsPath = SafePath.CombineFilePath(
+            ProgramConstants.GetBaseResourcePath(), ClientConfiguration.CLIENT_DEFS);
+        if (!File.Exists(defsPath))
+            return result;
+
+        List<string>? keys;
+        try
+        {
+            var defs = new IniFile(defsPath);
+            keys = defs.GetSectionKeys("Plugins");
+            if (keys is null)
+                return result;
+
+            foreach (string key in keys)
+            {
+                if (string.IsNullOrWhiteSpace(key))
+                    continue;
+
+                string relative = defs.GetStringValue("Plugins", key, string.Empty)
+                    .Trim().Trim('/', '\\');
+                if (relative.Length == 0)
+                    continue;
+
+                string dir = Path.GetFullPath(Path.Combine(ProgramConstants.InstallPath, relative));
+                if (Directory.Exists(dir))
+                    result.Add(dir);
+            }
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning("[plugin-i18n] 读取插件清单失败，跳过插件翻译：{Message}", ex.Message);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// 插件目录下与区域匹配的翻译文件：优先 <c>Translations/&lt;locale&gt;.ini</c>，
+    /// 再回退 <c>Translations/&lt;locale&gt;/Translation.ini</c>。
+    /// </summary>
+    private static List<string> GetPluginTranslationFiles(string pluginDir, string localeCode)
+    {
+        var files = new List<string>();
+
+        string folder = SafePath.CombineDirectoryPath(pluginDir, "Translations");
+        if (folder is null || !Directory.Exists(folder))
+            return files;
+
+        string flat = SafePath.CombineFilePath(folder, localeCode + ".ini");
+        if (flat is not null && File.Exists(flat))
+            files.Add(flat);
+
+        string nested = SafePath.CombineFilePath(
+            folder, localeCode, ClientConfiguration.Instance.TranslationIniName);
+        if (nested is not null && File.Exists(nested))
+            files.Add(nested);
+
+        return files;
     }
 
     /// <summary>

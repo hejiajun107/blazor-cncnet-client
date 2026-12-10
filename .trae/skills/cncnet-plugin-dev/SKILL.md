@@ -155,6 +155,25 @@ public void RegisterUi(IPluginUiRegistrar ui)
 但 `Initialize(IServiceProvider)` 收到的是根容器，**不能解析 Scoped 服务**（如 `GameRoomService`）；
 组件运行在电路 scope 内，优先在组件里 `@inject`。
 
+### 插件自带翻译（多语言）
+
+宿主启动时会合并已启用插件的语言文件，插件无需改游戏语言包：
+
+```
+Plugins/<id>/Translations/<locale>.ini              # 推荐
+Plugins/<id>/Translations/<locale>/Translation.ini  # 也支持
+```
+
+```ini
+[Values]
+Plugin:MyPlugin:Title=我的插件
+```
+
+- 键写完整（`Plugin:<Id>:<key>`），代码用同一字符串查表：`"默认".L10N("Plugin:MyPlugin:Title")`。
+- 只合并 `ClientDefinitions.ini [Plugins]` 中值非空的插件；区域按客户端语言逐级回退。
+- 合并顺序：游戏语言包 → 主题翻译 → 插件自带（后者覆盖同名键）；改完需重启客户端。
+- 日志关键字：`[plugin-i18n] 已合并插件翻译：<路径>`。
+
 ## 5. 排障
 
 | 现象 | 优先检查 |
