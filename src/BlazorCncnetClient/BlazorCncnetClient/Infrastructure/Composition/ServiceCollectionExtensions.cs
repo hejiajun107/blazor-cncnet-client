@@ -57,6 +57,13 @@ internal static class CnCnetClientServiceCollectionExtensions
         services.AddScoped<IThemeProvider, ThemeProvider>();
         // F3：ClientDefinitions.ini [UI] 节 UI 扩展配置（MOD 可定制）
         services.AddScoped<UiDefinitionService>();
+        services.AddSingleton<PluginCenterDefinitionService>();
+        services.AddSingleton<PluginCenterCatalogService>();
+        services.AddSingleton<PluginCenterStateStore>();
+        services.AddSingleton<GitHubSourceService>();
+        services.AddSingleton<DotNetBuildService>();
+        services.AddSingleton<PluginInstallService>();
+        services.AddSingleton<MarkdownRenderer>();
         // F2：可替换组件注册表（ClientDefinitions.ini [Components] 覆盖 → 槽位组件类型）
         services.AddScoped<ReplaceableComponentService>();
 

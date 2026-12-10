@@ -286,3 +286,9 @@ SplashDuration=2.0
 ```
 
 > 修改 `ClientDefinitions.ini` 后**重启客户端**生效（配置惰性缓存，运行期不热更新）。
+
+## 插件中心配置
+
+插件中心默认显示。将 `plugincenter` 添加到 `[UI] HiddenMenus`，或在 `Resources/MainMenu.ini` 的 `[btnplugincenter]` 设置 `Visible=0`，即可隐藏入口。
+
+在 `ClientDefinitions.ini` 的 `[PluginCenter]` 节可配置 `ListPath`（本地目录路径）、`AllowBuild`（默认 `true`）、`BuildTimeoutSeconds`（默认 600 秒）及下载代理 `ProxyUrl`。详见[插件中心](plugin-center.md)。

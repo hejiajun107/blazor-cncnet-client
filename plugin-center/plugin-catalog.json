@@ -1,0 +1,27 @@
+{
+  "$schema": "./plugin-catalog.schema.json",
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-10",
+  "plugins": [
+    {
+      "id": "hello-plugin",
+      "name": { "zh": "Hello 插件示例", "en": "Hello Plugin Sample" },
+      "summary": {
+        "zh": "客户端仓库自带的示例，演示插件页面、菜单入口和设置扩展。",
+        "en": "The client repository's sample plugin, demonstrating plugin pages, menu entries and settings."
+      },
+      "repo": "https://github.com/hejiajun107/blazor-cncnet-client",
+      "branch": "main",
+      "author": "Blazor CnCNet Client",
+      "tags": ["sample"],
+      "minApiVersion": 1,
+      "readme": { "en": "samples/HelloPlugin/README.md" },
+      "build": {
+        "project": "samples/HelloPlugin/HelloPlugin.csproj",
+        "configuration": "Release",
+        "targetFramework": "net10.0",
+        "pluginId": "hello-plugin"
+      }
+    }
+  ]
+}

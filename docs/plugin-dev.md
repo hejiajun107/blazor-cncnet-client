@@ -595,3 +595,9 @@ public sealed class MyPlayerNameProcessor : IPlayerNameProcessor
   [PluginAssetInjector.cs](file:///f:/work/PhotinoCLient/blazor-cncnet-client/blazor-cncnet-client/src/BlazorCncnetClient/BlazorCncnetClient/Infrastructure/Plugins/PluginAssetInjector.cs)（样式/脚本注入）、
   [PluginSlot.razor](file:///f:/work/PhotinoCLient/blazor-cncnet-client/blazor-cncnet-client/src/BlazorCncnetClient/BlazorCncnetClient/Components/Shared/PluginSlot.razor)（追加型槽位）、
   [Program.cs](file:///f:/work/PhotinoCLient/blazor-cncnet-client/blazor-cncnet-client/src/BlazorCncnetClient/BlazorCncnetClient/Program.cs)（三阶段接入）。
+
+## 在插件中心上架
+
+在插件仓库准备 README，并让 `dotnet publish` 将 `plugin.ini`、程序集和必要资源一起输出。实体与纯资源插件上架时都应注明当前 `ApiVersion`。预编译 ZIP 可直接包含这些文件，也可在 ZIP 内放一层插件目录。
+
+通过 PR 向[插件目录](../plugin-center/plugin-catalog.json)提交条目，填写 GitHub 仓库、README 路径及 `build.project` 与 `build.targetFramework`，或提供 `release.url`。核对 `plugin.ini` 中的 ID 与目录条目或 `build.pluginId` 一致。详见[插件中心](plugin-center.md)。

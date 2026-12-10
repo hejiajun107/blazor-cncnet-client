@@ -29,6 +29,7 @@ namespace CnCNetClient.Core
                 ["mapeditor"] = "btnMapEditor",
                 ["credits"] = "btnCredits",
                 ["extras"] = "btnExtras",
+                ["plugincenter"] = "btnplugincenter",
                 ["exit"] = "btnExit",
             };
 

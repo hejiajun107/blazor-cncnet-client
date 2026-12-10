@@ -160,3 +160,7 @@
 | 逻辑层 | `Core / Domain / Online / Updater` 四个类库（去 XNA 化，复用原客户端逻辑） |
 | 日志 | Serilog |
 | 项目文档 | `docs/`：spec.md / checklist.md / tasks.md / acceptance-*.md |
+
+## 插件中心
+
+在主菜单选择[插件中心](plugin-center.md)，可浏览目录、阅读 README、安装或卸载插件。安装后重启客户端即可加载。
