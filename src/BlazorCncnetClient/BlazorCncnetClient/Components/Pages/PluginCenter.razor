@@ -66,6 +66,7 @@
                 }
                 else
                 {
+                    <div class="plugin-detail-header">
                     <h2>@selected.Name.In(_chinese)</h2>
                     @if (selected.Name.In(!_chinese) != selected.Name.In(_chinese))
                     {
@@ -109,10 +110,13 @@
                     }
                     @if (_error is not null)
                     {
-                        <p role="alert" class="plugin-notice">@T("操作失败", "Operation failed") — @_error</p>
-                        @if (_error.Contains("dotnet.microsoft.com/download", StringComparison.Ordinal))
+                        <p role="alert" class="plugin-notice">@T("操作失败", "Operation failed") — @(SdkMissing
+                            ? T("从源码编译插件需要安装 .NET SDK（需与插件目标框架匹配）。安装完成后回到本页重试即可。",
+                                "Building a plugin from source requires the .NET SDK (matching the plugin's target framework). Install it, then retry on this page.")
+                            : _error)</p>
+                        @if (SdkMissing)
                         {
-                            <button class="plugin-link" @onclick='() => OpenUrl("https://dotnet.microsoft.com/download")'>@T("下载 .NET SDK", "Download the .NET SDK")</button>
+                            <button class="plugin-link" @onclick='() => OpenUrl(SdkUrl)'>@T("下载 .NET SDK", "Download the .NET SDK")</button>
                         }
                     }
                     @if (_logPath is not null)
@@ -124,6 +128,7 @@
                             <div class="plugin-secondary">@_logPath</div>
                         </details>
                     }
+                    </div>
 
                     <section class="plugin-readme" aria-label="README" aria-busy="@Aria(_reading)">
                         @if (_reading)
@@ -363,6 +368,21 @@
                     !previous.Equals(release.Url, StringComparison.Ordinal)
                     ? T("有更新", "Update Available") : T("已启用", "Enabled")
                 : Installer.HasSource(entry) ? T("已下载", "Downloaded") : T("未安装", "Not Installed");
+        }
+    }
+
+    private bool SdkMissing => _error?.Contains(DotNetBuildService.SdkMissingMarker, StringComparison.Ordinal) == true;
+
+    private string SdkUrl
+    {
+        get
+        {
+            const string prefix = "https://dotnet.microsoft.com/download/dotnet/";
+            int start = _error?.IndexOf(prefix, StringComparison.Ordinal) ?? -1;
+            if (start < 0) return "https://dotnet.microsoft.com/download";
+            int end = start + prefix.Length;
+            while (end < _error!.Length && (char.IsDigit(_error[end]) || _error[end] == '.')) end++;
+            return _error[start..end].TrimEnd('.');
         }
     }
 

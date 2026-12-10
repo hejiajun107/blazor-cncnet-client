@@ -30,15 +30,41 @@ public sealed partial class DotNetBuildService(PluginCenterDefinitionService def
             if (code == 0 && SupportsSdk(lines, framework)) return;
         }
         catch (Win32Exception) { }
-        throw new InvalidOperationException($"A .NET SDK for {framework} or newer is required. https://dotnet.microsoft.com/download");
+        throw new InvalidOperationException($"{SdkMissingMarker} A .NET SDK for {framework} or newer is required. {DownloadUrl(framework)}");
     }
+
+    /// <summary>缺少 SDK 时异常消息中的机器可读标记，供界面显示本地化提示。</summary>
+    public const string SdkMissingMarker = "SDK_MISSING";
+
+    private static string DownloadUrl(string framework)
+    {
+        int dot = framework.IndexOf('.');
+        int major = dot > 3 && int.TryParse(framework.AsSpan(3, dot - 3), out int parsed) ? parsed : 0;
+        return major > 0 ? $"https://dotnet.microsoft.com/download/dotnet/{major}.0" : "https://dotnet.microsoft.com/download";
+    }
+
+    private string[] BuildArguments(PluginBuild build, string project, string output)
+    {
+        var args = new List<string> { "publish", project, "-c", build.Configuration ?? "Release", "-f", build.TargetFramework, "-o", output, "--nologo" };
+        foreach (var (name, value) in build.Properties ?? [])
+        {
+            if (!PluginCenterCatalogService.PropertyPattern().IsMatch(name) || !PluginCenterCatalogService.ValidPropertyValue(value))
+                throw new InvalidDataException($"Invalid MSBuild property: {name}");
+            args.Add($"-p:{name}={value.Replace("{client}", ClientDirectory, StringComparison.OrdinalIgnoreCase)}");
+        }
+        return [.. args];
+    }
+
+    /// <summary>运行中的客户端程序目录（包含 BlazorCncnetClient.dll 等；供 {client} 占位符使用）。</summary>
+    private static string ClientDirectory =>
+        AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     public async Task PublishAsync(PluginBuild build, string repository, string output, Action<string> report, CancellationToken token)
     {
         string project = PluginCenterFiles.Resolve(repository, build.Project);
         PluginCenterFiles.RejectLinks(project);
         if (!File.Exists(project)) throw new InvalidDataException($"Build project not found: {build.Project}");
-        string[] args = ["publish", project, "-c", build.Configuration ?? "Release", "-f", build.TargetFramework, "-o", output, "--nologo"];
+        string[] args = BuildArguments(build, project, output);
         int code = await RunAsync(args, repository, TimeSpan.FromSeconds(definitions.Options.BuildTimeoutSeconds), report, token);
         if (code != 0) throw new InvalidOperationException($"dotnet publish exited with code {code}.");
     }

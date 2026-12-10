@@ -4,7 +4,10 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    height: 100%;
+    height: 100vh;
+    max-height: 100vh;
+    overflow: hidden;
+    box-sizing: border-box;
     padding: 1.25rem;
     gap: 1rem;
 }
@@ -29,19 +32,40 @@
 .plugin-center-grid {
     display: grid;
     grid-template-columns: minmax(15rem, 1fr) minmax(0, 2.6fr);
+    grid-template-rows: minmax(0, 1fr);
     min-height: 0;
     flex: 1;
     gap: 1rem;
 }
 
-.plugin-list, .plugin-detail {
+.plugin-list {
     min-width: 0;
+    min-height: 0;
     overflow: auto;
+    scrollbar-gutter: stable;
     background: var(--panel);
     border: 1px solid var(--line);
 }
 
-.plugin-detail, .plugin-message {
+.plugin-detail {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+}
+
+.plugin-detail-header {
+    flex: 0 0 auto;
+}
+
+.plugin-detail {
+    padding: 1.25rem 1.5rem 2rem;
+}
+
+.plugin-message {
     padding: 1.1rem;
 }
 
@@ -119,13 +143,46 @@
 }
 
 .plugin-readme {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
     border-top: 1px solid var(--line);
-    margin-top: 1rem;
+    margin-top: 1.25rem;
+    padding: 1rem .5rem 0 .25rem;
     overflow-wrap: anywhere;
     user-select: text;
 }
 
 .plugin-readme ::deep a { color: var(--cyan-soft); }
+
+.plugin-readme ::deep pre {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.plugin-readme ::deep table {
+    border-collapse: collapse;
+    width: max-content;
+    min-width: 100%;
+}
+
+.plugin-readme ::deep th,
+.plugin-readme ::deep td {
+    border: 1px solid var(--line);
+    padding: .35rem .6rem;
+    text-align: start;
+    vertical-align: top;
+}
+
+.plugin-readme ::deep img {
+    max-width: 100%;
+    height: auto;
+}
+
+.plugin-readme ::deep :is(h1, h2, h3) {
+    margin-top: 1.2em;
+}
 
 .plugin-notice, .plugin-log {
     overflow-wrap: anywhere;

@@ -4,23 +4,45 @@
   "updatedAt": "2026-12-10",
   "plugins": [
     {
-      "id": "hello-plugin",
-      "name": { "zh": "Hello 插件示例", "en": "Hello Plugin Sample" },
+      "id": "tips",
+      "name": { "zh": "主菜单小贴士", "en": "Main Menu Tips" },
       "summary": {
-        "zh": "客户端仓库自带的示例，演示插件页面、菜单入口和设置扩展。",
-        "en": "The client repository's sample plugin, demonstrating plugin pages, menu entries and settings."
+        "zh": "在主菜单右下角轮播小贴士，复用 MainMenu.ini 的提示文本，支持多语言与自定义样式。",
+        "en": "Rotating tips in the bottom-right corner of the main menu, reusing MainMenu.ini hints with multi-language support and custom styling."
       },
-      "repo": "https://github.com/hejiajun107/blazor-cncnet-client",
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-tips",
       "branch": "main",
-      "author": "Blazor CnCNet Client",
-      "tags": ["sample"],
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["tips", "ui"],
       "minApiVersion": 1,
-      "readme": { "en": "samples/HelloPlugin/README.md" },
+      "readme": { "zh": "README.md", "en": "README.md" },
       "build": {
-        "project": "samples/HelloPlugin/HelloPlugin.csproj",
+        "project": "src/BlazorCncnetClientPluginTips/BlazorCncnetClientPluginTips.csproj",
         "configuration": "Release",
         "targetFramework": "net10.0",
-        "pluginId": "hello-plugin"
+        "pluginId": "tips",
+        "properties": { "CwClientAppDir": "{client}" }
+      }
+    },
+    {
+      "id": "vera20k-renderer",
+      "name": { "zh": "VERA20K 设置中心", "en": "VERA20K Renderer" },
+      "summary": {
+        "zh": "为启动 vera20k.exe 的客户端提供扩展设置中心：显示（Vulkan/DX12、分辨率、全屏、垂直同步）、音频、游戏速度/语言/难度、网络等。",
+        "en": "Extended settings center for clients launching vera20k.exe: display (Vulkan/DX12, resolution, fullscreen, VSync), audio, game speed/language/difficulty and network options."
+      },
+      "repo": "https://github.com/ppap11404/vera20k-cncnet-plugins",
+      "branch": "main",
+      "author": "ppap11404",
+      "tags": ["settings", "renderer", "vera20k"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "build": {
+        "project": "plugins/Vera20k.Renderer/Vera20k.Renderer.csproj",
+        "configuration": "Release",
+        "targetFramework": "net10.0",
+        "pluginId": "vera20k-renderer",
+        "properties": { "CncNetClientDir": "{client}" }
       }
     }
   ]

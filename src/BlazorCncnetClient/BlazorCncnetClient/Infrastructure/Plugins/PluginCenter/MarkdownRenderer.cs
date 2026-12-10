@@ -7,7 +7,7 @@ namespace BlazorCncnetClient.Infrastructure.Plugins;
 
 public sealed class MarkdownRenderer
 {
-    private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UsePipeTables().DisableHtml().Build();
 
     public string Render(string markdown, Uri readmeUrl)
     {
