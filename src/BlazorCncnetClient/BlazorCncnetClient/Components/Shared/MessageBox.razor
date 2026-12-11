@@ -1,6 +1,7 @@
 @namespace BlazorCncnetClient.Components.Shared
 @implements IDisposable
 @inject MessageBoxService Service
+@inject ExtrasService Extras
 @inject ITranslationService TranslationSvc
 
 @if (Service.IsOpen || Service.IsClosing)
@@ -13,16 +14,22 @@
                 <span class="mb-title">@Service.Title</span>
                 <span class="mb-en">@EnLabel</span>
             </div>
-            <div class="mb-body">@Service.Message</div>
+            <div class="mb-body">
+                <div>@Service.Message</div>
+                @if (Service.LinkUrl is { } link)
+                {
+                    <button class="mb-link" @onclick="() => OpenLink(link)">@(Service.LinkText ?? link)</button>
+                }
+            </div>
             <div class="mb-actions">
                 @switch (Service.Buttons)
                 {
                     case MessageBoxButtons.Ok:
-                        <button class="mb-btn primary item-in" @onclick="() => Close(true)">@T("Common.OK", "OK")</button>
+                        <button class="mb-btn primary item-in" @onclick="() => Close(true)">@OkLabel</button>
                         break;
                     case MessageBoxButtons.OkCancel:
                         <button class="mb-btn item-in" @onclick="() => Close(false)">@T("Common.Cancel", "Cancel")</button>
-                        <button class="mb-btn primary item-in" @onclick="() => Close(true)">@T("Common.OK", "OK")</button>
+                        <button class="mb-btn primary item-in" @onclick="() => Close(true)">@OkLabel</button>
                         break;
                     case MessageBoxButtons.YesNo:
                         <button class="mb-btn item-in" @onclick="() => Close(false)">@T("Common.No", "No")</button>
@@ -52,6 +59,10 @@
     };
 
     private static string T(string key, string fallback) => UiText.T(key, fallback);
+
+    private string OkLabel => Service.OkText ?? T("Common.OK", "OK");
+
+    private void OpenLink(string url) => Extras.OpenUrl(url);
 
     protected override void OnInitialized()
     {

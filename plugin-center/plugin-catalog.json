@@ -1,7 +1,7 @@
 {
   "$schema": "./plugin-catalog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-11",
   "plugins": [
     {
       "id": "tips",
@@ -23,6 +23,36 @@
         "pluginId": "tips",
         "properties": { "CwClientAppDir": "{client}" }
       }
+    },
+    {
+      "id": "video-bg",
+      "name": { "zh": "视频背景", "en": "Video Background" },
+      "summary": {
+        "zh": "给客户端加一层可配置的全屏动态视频背景：铺满、静音自动播放、循环，支持透明度、模糊、覆盖色与省电暂停。",
+        "en": "Adds a configurable full-screen video background: cover fit, muted autoplay, loop, with opacity, blur, overlay color and power-saving pause."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-video-bg",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["background", "video", "ui"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
+    },
+    {
+      "id": "sakura",
+      "name": { "zh": "樱花主题", "en": "Sakura Theme" },
+      "summary": {
+        "zh": "樱花主题：粉白与深色粉玻璃两套配色，圆润磨砂界面，背景持续飘落花瓣，点击还会散开。",
+        "en": "Sakura themes: pink-white and dark pink-glass variants with a rounded frosted UI, falling petals and click bursts."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-sakura",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["theme", "ui", "sakura"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
     },
     {
       "id": "vera20k-renderer",

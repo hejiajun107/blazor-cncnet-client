@@ -12,7 +12,7 @@ public sealed class PluginCenterTests : IDisposable
 {
     private const string Repo = "https://github.com/owner/sample";
     private const string Release = Repo + "/releases/download/v1.0.0/plugin.zip";
-    private const string Descriptor = "[Plugin]\nId=sample\nApiVersion=1\nStyle=plugin.css\n";
+    private const string Descriptor = "[Plugin]\nId=sample\nApiVersion=2\nStyle=plugin.css\n";
     private readonly string _root = Directory.CreateTempSubdirectory("cncnet-center-").FullName;
     private readonly PluginCenterDefinitionService _definitions;
 
@@ -48,13 +48,18 @@ public sealed class PluginCenterTests : IDisposable
         string destination = Path.Combine(_root, "ClientApp", "PluginCenter", "plugin-catalog.json");
         Directory.CreateDirectory(Path.GetDirectoryName(destination));
         File.Copy(Path.Combine(AppContext.BaseDirectory, "plugin-catalog.json"), destination);
-        Assert.Contains(new PluginCenterCatalogService(_definitions).Load().Entries, entry => entry.Id == "hello-plugin");
+        var entries = new PluginCenterCatalogService(_definitions).Load().Entries;
+        Assert.Contains(entries, entry => entry.Id == "tips");
+        Assert.Contains(entries, entry => entry is { Id: "video-bg", Asset: true });
+        Assert.Contains(entries, entry => entry is { Id: "sakura", Asset: true });
+        Assert.Contains(entries, entry => entry.Id == "vera20k-renderer");
     }
 
     [Theory]
     [InlineData("""{"id":"sample","repo":"https://github.com/owner/sample"}""")]
     [InlineData("""{"id":"sample","name":{"en":"Sample"},"repo":"https://github.com.evil.test/owner/sample"}""")]
     [InlineData("""{"id":"sample","name":{"en":"Sample"},"repo":"https://github.com/owner/sample","release":{"url":"https://github.com/other/project/releases/download/v1/p.zip"}}""")]
+    [InlineData("""{"id":"sample","name":{"en":"Sample"},"repo":"https://github.com/owner/sample","asset":true,"build":{"project":"a.csproj","targetFramework":"net10.0"}}""")]
     [InlineData("""{"id":"sample","name":{"en":"Sample"},"repo":"https://github.com/owner/sample"},{"id":"SAMPLE","name":{"en":"Dupe"},"repo":"https://github.com/owner/dupe"}""")]
     public void RejectsInvalidCatalogEntries(string entries)
     {
@@ -114,8 +119,8 @@ public sealed class PluginCenterTests : IDisposable
     }
 
     [Theory]
-    [InlineData("wrong", 1)]
-    [InlineData("sample", 2)]
+    [InlineData("wrong", 2)]
+    [InlineData("sample", 1)]
     public void RejectsMismatchedDescriptor(string id, int api)
     {
         string file = Write("payload/plugin.ini", $"[Plugin]\nId={id}\nApiVersion={api}\nStyle=plugin.css\n");
@@ -183,6 +188,23 @@ public sealed class PluginCenterTests : IDisposable
     }
 
     [Fact]
+    public async Task InstallsResourceAssetWithoutSdk()
+    {
+        Write("Resources/ClientDefinitions.ini", "; keep\n[PluginCenter]\nAllowBuild=false\n[Plugins]\nother=Plugins/other\n");
+        var entry = Entry(asset: true);
+        using var github = new GitHubSourceService(new FakeGitHub(uri => uri.Host switch
+        {
+            "codeload.github.com" => Bytes(Zip(("sample-main/plugin.ini", Descriptor), ("sample-main/plugin.css", "body {}"))),
+            _ => throw new InvalidOperationException("Unexpected host.")
+        }));
+        var state = new PluginCenterStateStore(_definitions);
+        var service = new PluginInstallService(_definitions, github, new(_definitions), state);
+        await service.InstallAsync(entry, _ => { }, _ => { }, default);
+        Assert.True(File.Exists(Path.Combine(_root, "Plugins", "sample", "plugin.css")));
+        Assert.Equal(entry.SourceUrl.AbsoluteUri, service.InstalledSource(entry, state.Read()));
+    }
+
+    [Fact]
     public async Task RejectsUntrustedRedirectAndLeavesExistingCache()
     {
         var entry = Entry();
@@ -230,8 +252,8 @@ public sealed class PluginCenterTests : IDisposable
         Assert.Equal(entry.SourceUrl.AbsoluteUri, service.InstalledSource(entry, state.Read()));
     }
 
-    private static PluginCenterEntry Entry(PluginRelease release = null, PluginBuild build = null) =>
-        new("sample", new(null, "Sample"), null, Repo, null, "Author", null, null, null, null, null, release, build);
+    private static PluginCenterEntry Entry(PluginRelease release = null, PluginBuild build = null, bool asset = false) =>
+        new("sample", new(null, "Sample"), null, Repo, null, "Author", null, null, null, null, null, release, build, asset);
 
     private static HttpResponseMessage Bytes(byte[] bytes) => new() { Content = new ByteArrayContent(bytes) };
     private static ZipArchive OpenZip(byte[] bytes) => new(new MemoryStream(bytes), ZipArchiveMode.Read);

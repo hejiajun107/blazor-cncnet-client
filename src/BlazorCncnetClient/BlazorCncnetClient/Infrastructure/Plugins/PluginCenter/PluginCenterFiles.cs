@@ -99,6 +99,31 @@ public sealed class PluginCenterStateStore(PluginCenterDefinitionService definit
 
     internal static byte[] Encode(Dictionary<string, PluginCenterInstallation> entries) =>
         JsonSerializer.SerializeToUtf8Bytes(new Document(1, entries), PluginCenterCatalogService.Json);
+
+    /// <summary>上次显示“清单离线维护”提醒的时间；从未提醒过时返回 null。</summary>
+    public DateTimeOffset? LastCatalogReminder()
+    {
+        try
+        {
+            return DateTimeOffset.TryParse(File.ReadAllText(ReminderPath), out var value) ? value : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    public void RecordCatalogReminder()
+    {
+        try
+        {
+            Directory.CreateDirectory(definitions.DataPath);
+            File.WriteAllText(ReminderPath, DateTimeOffset.UtcNow.ToString("O"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private string ReminderPath => Path.Combine(definitions.DataPath, "catalog-reminder.txt");
 }
 
 public static class PluginCenterIni

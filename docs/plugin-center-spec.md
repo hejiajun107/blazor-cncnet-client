@@ -168,7 +168,8 @@ BuildTimeoutSeconds=600
   - 下载后要求 zip 内包含 `plugin.ini`（根目录或一层子目录）；不满足则回退源码构建；
   - 不做 hash 校验：第三方仓库可能随时更新，避免 Catalog 频繁过期。
 - `build`：可省略；省略时只展示与下载源码，不提供“构建安装”；
-- `build.pluginId`：允许仓库目录名与插件 `[Plugin] Id` 不同。
+- `build.pluginId`：允许仓库目录名与插件 `[Plugin] Id` 不同；
+- `asset`：设为 `true` 表示仓库根目录就是插件产物（纯资源插件：`plugin.ini` + CSS/JS/主题声明），安装时直接下载仓库并登记，不需要 .NET SDK；不能与 `release` / `build` 同时出现。
 
 本地状态文件（不随仓库分发）：
 
@@ -226,9 +227,11 @@ DI 注册位置：`Infrastructure/Composition/ServiceCollectionExtensions.cs`，
 1. 若 Catalog 配置了 `release.url`：
    - 下载该直链 → 解压 → 查找 `plugin.ini` → 进入 5.4 安装流程；
    - **不需要** .NET SDK。
-2. 若没有 `release`，或下载/结构不合法（缺 `plugin.ini`），且 `build` 存在：
+2. 若 `asset=true`：下载仓库 zip → 校验根目录 `plugin.ini`（仅允许纯资源插件）→ 进入 5.4 安装流程；
+   - **不需要** .NET SDK。
+3. 若没有 `release`，或下载/结构不合法（缺 `plugin.ini`），且 `build` 存在：
    - 走下面的源码构建流程（需要 SDK）。
-3. 两者都不可用：展示“该插件暂不支持一键安装”，提供“打开仓库/下载源码”按钮。
+4. 两者都不可用：展示“该插件暂不支持一键安装”，提供“打开仓库/下载源码”按钮。
 
 源码构建流程：
 

@@ -279,7 +279,9 @@
         bool mayBuild = Definitions.Options.AllowBuild && entry.Build is not null;
         string action = entry.Release is not null
             ? T("先下载预编译包并安装。", "Download and install the prebuilt package first.")
-            : T("下载源码、在本机编译并安装。", "Download, build locally and install.");
+            : entry.Asset
+                ? T("下载插件文件并安装。", "Download the plugin files and install.")
+                : T("下载源码、在本机编译并安装。", "Download, build locally and install.");
         if (mayBuild && entry.Release is not null)
             action += "\n" + T("预编译包不可用时，会下载源码并在本机编译。", "If the prebuilt package is unavailable, download and build the source locally.");
         if (mayBuild)

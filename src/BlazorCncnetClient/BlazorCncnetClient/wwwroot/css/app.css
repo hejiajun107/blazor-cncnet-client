@@ -339,6 +339,9 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 .mb-title{font-size:14px;font-weight:700;color:#fff}
 .mb-en{margin-left:auto;font-size:10px;color:var(--dim)}
 .mb-body{padding:20px 18px;font-size:14px;line-height:1.7;color:var(--text)}
+.mb-link{display:inline-block;margin-top:10px;padding:0;border:0;background:none;color:var(--cyan);font:inherit;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.mb-link:hover{color:var(--text)}
 .mb-actions{display:flex;justify-content:flex-end;gap:10px;padding:0 18px 16px}
 .mb-btn{padding:8px 22px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface-button) 85%,transparent);color:var(--text);
   font-size:13px;letter-spacing:2px;cursor:pointer;font-family:var(--font-cn);

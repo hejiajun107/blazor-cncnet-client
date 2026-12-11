@@ -43,6 +43,14 @@ public sealed class MessageBoxService
 
     public MessageBoxKind Kind { get; private set; } = MessageBoxKind.Info;
 
+    /// <summary>可选的确认按钮文案；为空时使用“确定/OK”。</summary>
+    public string? OkText { get; private set; }
+
+    /// <summary>可选的消息内链接文案与地址；点击后由宿主打开外部浏览器。</summary>
+    public string? LinkText { get; private set; }
+
+    public string? LinkUrl { get; private set; }
+
     private TaskCompletionSource<bool>? _tcs;
 
     /// <summary>打开弹窗并等待用户结果；用户点 OK/Yes 返回 true，Cancel/No 返回 false。</summary>
@@ -50,13 +58,19 @@ public sealed class MessageBoxService
         string title,
         string message,
         MessageBoxButtons buttons = MessageBoxButtons.Ok,
-        MessageBoxKind kind = MessageBoxKind.Info)
+        MessageBoxKind kind = MessageBoxKind.Info,
+        string? okText = null,
+        string? linkText = null,
+        string? linkUrl = null)
     {
         _tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Title = title;
         Message = message;
         Buttons = buttons;
         Kind = kind;
+        OkText = okText;
+        LinkText = linkText;
+        LinkUrl = linkUrl;
         IsClosing = false;
         IsOpen = true;
         Changed?.Invoke();

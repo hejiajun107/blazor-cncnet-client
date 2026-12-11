@@ -24,7 +24,7 @@ public sealed class PluginInstallService(PluginCenterDefinitionService definitio
 
     public bool HasSource(PluginCenterEntry entry) => Directory.Exists(CachePath(entry));
     public bool CanInstall(PluginCenterEntry entry) => entry.Compatible &&
-        (entry.Release is not null || (definitions.Options.AllowBuild && entry.Build is not null));
+        (entry.Release is not null || entry.Asset || (definitions.Options.AllowBuild && entry.Build is not null));
 
     public async Task<string> DownloadAsync(PluginCenterEntry entry, Action<string> report, CancellationToken token)
     {
@@ -121,7 +121,7 @@ public sealed class PluginInstallService(PluginCenterDefinitionService definitio
         throw new PluginPackageException("Expected a single plugin.ini in the output root or one subdirectory. See docs/plugin-dev.md.");
     }
 
-    public static void ValidatePayload(string directory, string expectedId)
+    public static void ValidatePayload(string directory, string expectedId, bool resourceOnly = false)
     {
         string descriptor = Path.Combine(directory, "plugin.ini");
         PluginCenterFiles.RejectLinks(descriptor);
@@ -131,12 +131,15 @@ public sealed class PluginInstallService(PluginCenterDefinitionService definitio
         if (!id.Equals(expectedId, StringComparison.OrdinalIgnoreCase))
             throw new PluginPackageException($"Expected plugin ID '{expectedId}', found '{id}'.");
         int api = ini.GetIntValue("Plugin", "ApiVersion", 0);
-        if (api != PluginApi.CurrentVersion)
-            throw new PluginPackageException($"Incompatible plugin API {api}; this client requires {PluginApi.CurrentVersion}.");
         string entryType = ini.GetStringValue("Plugin", "EntryType", "").Trim();
         string assembly = ini.GetStringValue("Plugin", "Assembly", "").Trim();
         string style = ini.GetStringValue("Plugin", "Style", "").Trim();
         string script = ini.GetStringValue("Plugin", "Script", "").Trim();
+        // 纯资源插件不涉及契约程序集，宿主也不校验 ApiVersion。
+        if (resourceOnly && entryType.Length > 0)
+            throw new PluginPackageException("This catalog entry only supports resource plugins.");
+        if (!resourceOnly && api != PluginApi.CurrentVersion)
+            throw new PluginPackageException($"Incompatible plugin API {api}; this client requires {PluginApi.CurrentVersion}.");
         if (entryType.Length == 0 && style.Length == 0 && script.Length == 0)
             throw new PluginPackageException("plugin.ini must declare an EntryType, Style or Script.");
         foreach (string path in new[] { assembly, style, script }.Where(path => path.Length > 0))
@@ -178,6 +181,16 @@ public sealed class PluginInstallService(PluginCenterDefinitionService definitio
                     InstallPayload(entry, payload, release.Url);
                     return;
                 }
+            }
+
+            if (entry.Asset)
+            {
+                string source = await DownloadSourceAsync(entry, report, token);
+                string payload = LocatePayload(source);
+                ValidatePayload(payload, entry.DescriptorId, resourceOnly: true);
+                token.ThrowIfCancellationRequested();
+                InstallPayload(entry, payload, entry.SourceUrl.AbsoluteUri);
+                return;
             }
 
             if (entry.Build is not { } build || !definitions.Options.AllowBuild)
