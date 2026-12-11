@@ -345,13 +345,13 @@ Script=sakura.js
 
 ; 小节名 Theme.<主题键>；键即写进 settings INI 的值
 [Theme.sakura-day]
-Name=樱花 · 日间
+Name=樱花
 Hint=粉白
 Style=sakura.css
 Attr=sakura-day
 
 [Theme.sakura-night]
-Name=樱花 · 夜间
+Name=樱花
 Hint=深色粉玻璃
 Style=sakura.css,sakura-night.css
 Attr=sakura-night
