@@ -1,0 +1,71 @@
+@* 通用自绘下拉（字符串值）：原生 <select>/<option> 无法跟随主题定制样式，
+   这里复用 IconSelect 的按钮 + popover 列表与 JS 定位逻辑。 *@
+<div class="icon-sel" @onclick:stopPropagation="true">
+    <button type="button" class="gl-select icon-sel-btn @CssClass" disabled="@Disabled"
+            @ref="_trigger" @onclick="Toggle">
+        <span class="icon-sel-text">@SelectedLabel</span>
+        <span class="icon-sel-caret">▾</span>
+    </button>
+
+    <div class="icon-sel-list" popover="manual" @ref="_list">
+        @if (_materialized)
+        {
+            @foreach (TextSelectItem item in Items)
+            {
+                <button type="button" class="icon-sel-item @(item.Value == Value ? "sel" : string.Empty)" @onclick="() => Choose(item)">
+                    <span class="icon-sel-text">@item.Label</span>
+                </button>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public IReadOnlyList<TextSelectItem> Items { get; set; } = Array.Empty<TextSelectItem>();
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private ElementReference _trigger;
+    private ElementReference _list;
+
+    /// <summary>列表项是否已渲染（首次展开时才生成，降低首屏 DOM 节点数）。</summary>
+    private bool _materialized;
+    private bool _pendingOpen;
+
+    private string SelectedLabel =>
+        (Items.FirstOrDefault(i => i.Value == Value) ?? Items.FirstOrDefault())?.Label ?? string.Empty;
+
+    private async Task Toggle()
+    {
+        if (Disabled) return;
+        if (!_materialized)
+        {
+            _materialized = true;
+            _pendingOpen = true;
+            StateHasChanged();
+            return;
+        }
+        try { await JS.InvokeVoidAsync("cncnet.iconSelectToggle", _trigger, _list); }
+        catch { }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_pendingOpen) return;
+        _pendingOpen = false;
+        try { await JS.InvokeVoidAsync("cncnet.iconSelectToggle", _trigger, _list); }
+        catch { }
+    }
+
+    private async Task Choose(TextSelectItem item)
+    {
+        try { await JS.InvokeVoidAsync("cncnet.iconSelectHide"); }
+        catch { }
+        if (item.Value != Value)
+            await ValueChanged.InvokeAsync(item.Value);
+    }
+}
