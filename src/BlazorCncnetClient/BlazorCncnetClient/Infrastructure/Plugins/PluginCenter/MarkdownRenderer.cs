@@ -18,9 +18,8 @@ public sealed class MarkdownRenderer
             var target = link.GetDynamicUrl is null ? link.Url : link.GetDynamicUrl();
             link.GetDynamicUrl = null;
             link.Url = WebUrl(target);
-            // Present image destinations as links to avoid automatic third-party requests.
-            link.IsImage = false;
-            if (link.Url is not null) SetExternal(link);
+            // Images stay as <img> so README screenshots render; only links open externally.
+            if (!link.IsImage && link.Url is not null) SetExternal(link);
         }
         foreach (var auto in document.Descendants<AutolinkInline>().ToArray())
         {
