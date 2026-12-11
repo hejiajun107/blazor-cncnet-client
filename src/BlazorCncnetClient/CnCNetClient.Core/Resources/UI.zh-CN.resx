@@ -1716,6 +1716,9 @@
   <data name="Client:UI:Extras.MapEditor" xml:space="preserve">
     <value>地图编辑器</value>
   </data>
+  <data name="Client:UI:Extras.PluginCenter" xml:space="preserve">
+    <value>插件中心</value>
+  </data>
   <data name="Client:UI:Extras.Changelog" xml:space="preserve">
     <value>更新日志</value>
   </data>

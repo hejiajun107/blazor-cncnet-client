@@ -15,10 +15,12 @@
                 <span class="mb-en">@EnLabel</span>
             </div>
             <div class="mb-body">
-                <div>@Service.Message</div>
+                <div class="mb-message">@Service.Message</div>
                 @if (Service.LinkUrl is { } link)
                 {
-                    <button class="mb-link" @onclick="() => OpenLink(link)">@(Service.LinkText ?? link)</button>
+                    <div class="mb-link-row">
+                        <button class="mb-btn" @onclick="() => OpenLink(link)">@(Service.LinkText ?? link)</button>
+                    </div>
                 }
             </div>
             <div class="mb-actions">

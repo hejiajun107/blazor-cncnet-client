@@ -1712,6 +1712,9 @@ Continue launching this mission?
   <data name="Client:UI:Extras.MapEditor" xml:space="preserve">
     <value>Map Editor</value>
   </data>
+  <data name="Client:UI:Extras.PluginCenter" xml:space="preserve">
+    <value>Plugin Center</value>
+  </data>
   <data name="Client:UI:Extras.Changelog" xml:space="preserve">
     <value>Changelog</value>
   </data>
