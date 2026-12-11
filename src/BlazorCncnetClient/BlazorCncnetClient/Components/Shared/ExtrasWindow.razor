@@ -38,6 +38,15 @@
                         <span class="exw-go">›</span>
                     </button>
                 }
+                @if (ShowExPluginCenter)
+                {
+                    <button type="button" class="exw-btn item-in" style="animation-delay:115ms"
+                            @onclick="() => OnAction(ActionKind.PluginCenter)">
+                        <span class="exw-ic">◇</span>
+                        <span class="exw-txt"><span class="cn">@T("Extras.PluginCenter", "Plugin Center")</span></span>
+                        <span class="exw-go">›</span>
+                    </button>
+                }
                 <button type="button" class="exw-btn item-in" style="animation-delay:140ms"
                         @onclick="() => OnAction(ActionKind.Changelog)">
                     <span class="exw-ic">↻</span>
@@ -80,6 +89,7 @@
     {
         Statistics,
         MapEditor,
+        PluginCenter,
         Changelog,
         Credits,
         About,
@@ -95,6 +105,9 @@
     private bool EnableExCredits => Defs.IsExtrasControlEnabled("btnExCredits");
     private bool ShowExCancel => Defs.IsExtrasControlVisible("btnExCancel");
     private bool EnableExCancel => Defs.IsExtrasControlEnabled("btnExCancel");
+
+    // 插件中心：原版窗口没有该项，用 [btnExPluginCenter] 让 MOD 可以按需关掉（缺省可见）
+    private bool ShowExPluginCenter => Defs.IsExtrasControlVisible("btnExPluginCenter");
 
     private static string T(string key, string fallback) => UiText.T(key, fallback);
 
@@ -145,6 +158,13 @@
                 await Close(T("Extras.MapEditorStarted", "Map Editor started"));
                 break;
             }
+            case ActionKind.PluginCenter:
+                // 关窗后跳转插件中心页面（入口由主菜单移入本窗口）
+                Service.BeginClose();
+                await Task.Delay(120);
+                Service.CompleteClose();
+                Nav.NavigateTo("/plugin-center");
+                break;
             case ActionKind.Changelog:
             {
                 string? err = Service.OpenUrl(ClientConfiguration.Instance.ChangelogURL);
