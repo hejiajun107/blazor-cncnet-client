@@ -104,6 +104,23 @@ internal sealed class PluginUiRegistrar : IPluginUiRegistrar
         _plugin.PageAssemblies.Add(assembly);
     }
 
+    public void AddTheme(PluginTheme theme)
+    {
+        if (theme is null || string.IsNullOrWhiteSpace(theme.Key) || string.IsNullOrWhiteSpace(theme.Name))
+        {
+            Log.Warning("插件 {Id} 声明了无效的主题（Key/Name 不能为空），已跳过", _plugin.Id);
+            return;
+        }
+
+        if (_plugin.Themes.Any(t => string.Equals(t.Key, theme.Key, StringComparison.OrdinalIgnoreCase)))
+        {
+            Log.Warning("插件 {Id} 重复声明主题 {Key}，已跳过", _plugin.Id, theme.Key);
+            return;
+        }
+
+        _plugin.Themes.Add(theme);
+    }
+
     private bool IsValid(string slotKey, Type componentType, string api)
     {
         if (string.IsNullOrWhiteSpace(slotKey) || componentType is null)

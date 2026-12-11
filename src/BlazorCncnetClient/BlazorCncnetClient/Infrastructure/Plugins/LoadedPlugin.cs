@@ -56,6 +56,9 @@ public sealed class LoadedPlugin
     /// <summary>插件自带脚本文件（相对插件目录，可为 null）。</summary>
     public string? Script { get; set; }
 
+    /// <summary>插件提供的主题（plugin.ini <c>[Theme.*]</c> 声明 + <see cref="IPluginUiRegistrar.AddTheme"/> 注册）。</summary>
+    public List<PluginTheme> Themes { get; } = [];
+
     public PluginState State { get; set; } = PluginState.Disabled;
 
     /// <summary>失败/禁用原因（诊断用）。</summary>

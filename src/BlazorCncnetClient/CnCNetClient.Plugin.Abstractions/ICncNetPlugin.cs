@@ -22,7 +22,7 @@ public interface ICncNetPlugin
     /// <summary>展示名（主菜单/日志用）。</summary>
     string Name { get; }
 
-    /// <summary>插件编译时针对的契约版本，须等于 <see cref="PluginApi.CurrentVersion"/>。</summary>
+    /// <summary>插件编译时针对的契约版本，不得高于 <see cref="PluginApi.CurrentVersion"/>。</summary>
     int ApiVersion { get; }
 
     /// <summary>
@@ -86,6 +86,13 @@ public interface IPluginUiRegistrar
 
     /// <summary>声明插件提供的页面程序集（其 <c>@page</c> 路由将被 Router 发现）。</summary>
     void AddPageAssembly(Assembly assembly);
+
+    /// <summary>
+    /// 注册一套插件主题（出现在「设置 → 界面主题」下拉，与内置/外部主题同权）。
+    /// 纯资源插件改用 <c>plugin.ini</c> 的 <c>[Theme.&lt;key&gt;]</c> 小节，无需调用本方法。
+    /// 与已有主题重名时跳过并记日志。
+    /// </summary>
+    void AddTheme(PluginTheme theme);
 }
 
 /// <summary>

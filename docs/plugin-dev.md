@@ -14,6 +14,7 @@
 | 扩展面 | 需要编译 | 用到的 API |
 |---|---|---|
 | 换肤 / 加样式 / 加脚本 | 否（纯文件） | `plugin.ini` 的 `Style` / `Script` |
+| 提供多套可选主题（进设置） | 否（推荐）/ 是 | `plugin.ini` 的 `[Theme.<key>]` 或 `IPluginUiRegistrar.AddTheme` |
 | 往既有页面追加功能 | 是 | `IPluginUiRegistrar.ContributeSlot` |
 | 覆盖既有槽位组件 | 是 | `IPluginUiRegistrar.ReplaceSlot` |
 | 轻量替换启动闪屏内容 | 是 | `IPluginUiRegistrar.SetLoadingScreenContent` |
@@ -330,6 +331,63 @@ Plugin:MyPlugin:Hint=按 F2 打开
 - 语言文件在启动时合并，修改后需重启客户端生效。
 - 日志可见 `[plugin-i18n] 已合并插件翻译：<路径>`。
 
+### 2.10 插件自带主题（注册到设置里的主题下拉）
+
+插件可以把自己的皮肤注册进「设置 → 界面主题」，与内置主题同权、同一套持久化。两种写法等价：
+
+**A. 纯资源插件：`plugin.ini` 声明（无需编译）**
+
+```ini
+[Plugin]
+Id=sakura
+Name=Sakura
+Script=sakura.js
+
+; 小节名 Theme.<主题键>；键即写进 settings INI 的值
+[Theme.sakura-day]
+Name=樱花 · 日间
+Hint=粉白
+Style=sakura.css
+Attr=sakura-day
+
+[Theme.sakura-night]
+Name=樱花 · 夜间
+Hint=深色粉玻璃
+Style=sakura.css,sakura-night.css
+Attr=sakura-night
+```
+
+| 键 | 说明 |
+|---|---|
+| `Name` / `Hint` | 下拉显示名 / 副标题 |
+| `Style` | 样式文件，相对插件目录；逗号分隔多份，按顺序注入、后者覆盖前者 |
+| `Attr` | 宿主写到 `<html data-theme="…">` 的值，缺省为小节的主题键；插件 CSS/JS 据此判断当前主题 |
+
+**B. 代码插件：`IPluginUiRegistrar.AddTheme(PluginTheme)`**
+
+```csharp
+public void RegisterUi(IPluginUiRegistrar ui)
+{
+    ui.AddTheme(new PluginTheme
+    {
+        Key = "myplugin-blue",
+        Name = "我的蓝色主题",
+        Hint = "运行时生成",
+        Styles = ["themes/blue.css"],   // 相对插件目录
+        DataTheme = "myplugin-blue"
+    });
+}
+```
+
+语义与约束：
+- **按需注入**：宿主只在主题被选中期间注入 `Style` 对应的 `<link>`，切走即移除。因此插件主题 CSS **不需要** `:root[data-theme=…]` 前缀；一份样式表服务多个主题时再用 `Attr` 做作用域。
+- **持久化**：主题键写入 `ClientSettings.ini [MultiPlayer] Theme`，重启保留；保存的是键，不是文件路径。
+- **优先级**：与内置/外部主题重名时**跳过**并告警（插件不能顶掉宿主主题），建议键带插件前缀。
+- **`[UI] HiddenThemes`** 同样作用于插件主题；插件被禁用时其主题一并消失，已持久化的键回退到列表首个主题。
+- **脚本可选**：`Script` 由 `[Plugin]` 声明（插件启用即注入），脚本需要用 `document.documentElement.dataset.theme` 自行判断"当前是不是我的主题"，切走时自行停动画、移除浮层（参考 sakura 插件的 `MutationObserver` 做法）。
+- 插件主题暂不支持自带主菜单音乐（沿用内置解析结果）。
+- 日志可见 `插件主题已加载：<Id> / <key>（<Name>）样式=<n> data-theme=<Attr>`。
+
 ---
 
 ## 3. 契约 API 参考
@@ -341,7 +399,7 @@ Plugin:MyPlugin:Hint=按 F2 打开
 |---|---|---|
 | `string Id` | 加载时读取 | 唯一标识；建议与 `[Plugins]` 键、目录名一致 |
 | `string Name` | 加载时读取 | 展示名 |
-| `int ApiVersion` | 加载时读取 | 必须 `== PluginApi.CurrentVersion`，否则禁用 |
+| `int ApiVersion` | 加载时读取 | 不得高于 `PluginApi.CurrentVersion`（当前 2），过高则禁用并提示升级客户端 |
 | `void RegisterServices(IPluginContext)` | `Build()` **之前** | DI 注册（此后集合不可变） |
 | `void RegisterUi(IPluginUiRegistrar)` | `Build()` **之前** | 声明槽位/页面/菜单 |
 | `void Initialize(IServiceProvider)` | `Build()` **之后** | 可解析全部宿主服务；默认空实现 |
@@ -364,6 +422,7 @@ Plugin:MyPlugin:Hint=按 F2 打开
 | `SetLoadingScreenContent(LoadingScreenContent)` | 轻量覆盖启动闪屏内容（后注册者优先，仅覆盖非 null 字段） |
 | `AddMenuEntry(PluginMenuEntry)` | 追加主菜单项 |
 | `AddPageAssembly(Assembly)` | 声明提供 `@page` 的程序集，由宿主 `Router` 发现 |
+| `AddTheme(PluginTheme)` | 注册一套界面主题（进「设置 → 界面主题」；等价于 `plugin.ini` 的 `[Theme.<key>]`） |
 
 ### `LoadingScreenContent`（`SetLoadingScreenContent` 入参）
 

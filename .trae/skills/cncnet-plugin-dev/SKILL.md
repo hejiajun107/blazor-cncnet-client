@@ -29,7 +29,8 @@ description: Scaffold, debug, and package CnCNet client plugins (theme packs and
    表现为组件渲染/注入莫名失败。引用写法：
    - `PackageReference`：`PrivateAssets="all"` **且** `ExcludeAssets="runtime"`
    - `Reference` + `HintPath` / `ProjectReference`：`Private="false"`
-3. **`ApiVersion` 必须等于 `PluginApi.CurrentVersion`**（当前为 `1`）。纯资源插件不校验。
+3. **`ApiVersion` 不得高于 `PluginApi.CurrentVersion`**（当前为 `2`）。纯资源插件不校验；
+   用 `1` 编译的旧插件在新宿主上仍可加载，只有高于宿主才会被禁用。
 4. **目标框架 `net10.0`**，插件输出 `OutputType=Library`。
 5. **RCL 的 `wwwroot` / `_content/<AssemblyName>/` 不可用**。样式、脚本、图片必须是插件目录里的
    松散文件，由 `plugin.ini` 的 `Style`/`Script` 声明。
@@ -174,12 +175,36 @@ Plugin:MyPlugin:Title=我的插件
 - 合并顺序：游戏语言包 → 主题翻译 → 插件自带（后者覆盖同名键）；改完需重启客户端。
 - 日志关键字：`[plugin-i18n] 已合并插件翻译：<路径>`。
 
+### 插件自带主题（注册进设置的主题下拉）
+
+插件可把自己的皮肤注册成「设置 → 界面主题」里的可选项，与内置主题同权、同一套持久化。
+
+纯资源插件直接写在 `plugin.ini`（推荐，无需编译）：
+
+```ini
+[Theme.<主题键>]
+Name=显示名
+Hint=副标题
+Style=sakura.css,sakura-night.css   ; 相对插件目录，逗号分隔多份，后者覆盖前者
+Attr=sakura-night                   ; 宿主写到 <html data-theme="…">
+```
+
+编译型插件用 `RegisterUi` 里的 `ui.AddTheme(new PluginTheme { Key, Name, Hint, Styles, DataTheme })`，语义相同。
+
+- **按需注入**：只在主题被选中期间注入 `<link>`，切走即移除，所以主题 CSS 不用加
+  `:root[data-theme=…]` 前缀；一份 CSS 服务多个主题时才用 `Attr` 做作用域。
+- 键写入 `ClientSettings.ini [MultiPlayer] Theme`，重启保留；**与内置/外部主题重名会被跳过**，
+  键请带插件前缀；`[UI] HiddenThemes` 同样能隐藏插件主题。
+- `Script`（`[Plugin]` 声明）是常驻的：脚本要自己用 `document.documentElement.dataset.theme`
+  判断当前是否自己的主题，切走时停动画/移除浮层（推荐 `MutationObserver` 监听 `data-theme`）。
+- 日志关键字：`插件主题已加载：<Id> / <key>（<Name>）`。
+
 ## 5. 排障
 
 | 现象 | 优先检查 |
 |---|---|
 | 完全没反应 | `[Plugins]` 拼写、目录存在、`ClientDefinitions.ini` 在 `Resources/` 下 |
-| 日志"契约版本不匹配" | `plugin.ini` 的 `ApiVersion` 是否为 `1`，插件是否用同一份契约重编译 |
+| 日志"契约版本不匹配" | 插件 `ApiVersion` 是否高于宿主（当前宿主 2）；插件是否用同一份契约重编译 |
 | 日志"未找到入口类型" | `EntryType` 全名（含命名空间）与 DLL 是否一致；`Assembly` 文件名 |
 | 组件不渲染 | slotKey 拼写、是否在宿主实际挂载表里、`ContributeSlot` 是否被调用 |
 | 页面 404 | 是否调用 `AddPageAssembly`、`@page` 模板、路由是否与内置冲突（看日志告警） |
@@ -195,7 +220,7 @@ Plugin:MyPlugin:Title=我的插件
 
 - [ ] 插件目录里没有契约 DLL 和宿主程序集
 - [ ] `plugin.ini` 的 `Id` 与 `[Plugins]` 键、目录名一致
-- [ ] 程序集插件 `ApiVersion=1`，`EntryType` 能被解析
+- [ ] 程序集插件 `ApiVersion` 不高于宿主（当前 2），`EntryType` 能被解析
 - [ ] 资源来自插件目录松散文件，未使用 `_content/`
 - [ ] 重启后日志显示 `插件已加载` / `纯资源插件已启用`
 - [ ] 目标页面/槽位肉眼可见生效，且内页主题未被覆盖失效

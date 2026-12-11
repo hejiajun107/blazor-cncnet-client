@@ -22,28 +22,55 @@
 
     /* ── 主题（IThemeProvider 桥接） ───────────────────────────── */
     const THEME_KEY = 'cncnet.theme';
-    let themeUrls = {}; // F1：外部主题（MOD 主题目录）key → theme.css 的 http URL
+    let themeUrls = {}; // 主题 key → 样式表 URL（字符串；插件主题可为 URL 数组，按顺序注入、后者覆盖前者）
+    let themeAttrs = {}; // 主题 key → 写到 <html data-theme> 的值
+    const BUILTIN_ATTR_THEMES = ['ra', 'console', 'cyberpunk', 'orange'];
     function setThemeUrls(urls) { themeUrls = urls || {}; }
-    function applyTheme(key, animate = true) {
-        const url = themeUrls[key];
-        let link = document.getElementById('ext-theme');
-        if (url) {
-            // 外部主题：注入 <link> 覆盖设计 tokens，并清除内置 data-theme 以整体换肤。
-            // 内置 link 主题（ra / console）同样走 <link>，但保留 data-theme，便于插件按
-            // :root[data-theme="ra"|"console"] 覆盖变量。
-            if (key === 'ra' || key === 'console' || key === 'cyberpunk' || key === 'orange') document.documentElement.dataset.theme = key;
-            else document.documentElement.removeAttribute('data-theme');
+    function themeUrlList(key) {
+        const value = themeUrls[key];
+        if (!value) return [];
+        return Array.isArray(value) ? value.filter(u => typeof u === 'string' && u.length > 0) : [value];
+    }
+    // 主题样式表统一用 #ext-theme, #ext-theme-2, … 承载；多余的在切换后移除
+    function applyThemeCss(key) {
+        const urls = themeUrlList(key);
+        let used = 0;
+        urls.forEach(url => {
+            used++;
+            const id = used === 1 ? 'ext-theme' : 'ext-theme-' + used;
+            let link = document.getElementById(id);
             if (!link) {
                 link = document.createElement('link');
-                link.id = 'ext-theme';
+                link.id = id;
                 link.rel = 'stylesheet';
                 document.head.appendChild(link);
             }
-            link.href = url;
-            // 链接样式生效后再强制重读 CSS 变量，避免 canvas 沿用切换前的调色板
+            if (link.getAttribute('href') !== url) link.href = url;
+            // 样式表生效后再强制重读 CSS 变量，避免 canvas 沿用切换前的调色板
             link.onload = () => { PAL_THEME = null; };
+        });
+        for (let i = used + 1; ; i++) {
+            const stale = document.getElementById(i === 1 ? 'ext-theme' : 'ext-theme-' + i);
+            if (!stale) break;
+            stale.remove();
+        }
+        if (used === 0) {
+            const first = document.getElementById('ext-theme');
+            if (first) first.remove();
+        }
+    }
+    function applyThemeAttr(key) {
+        const attr = themeAttrs[key];
+        if (attr) document.documentElement.dataset.theme = attr;
+        else if (key && BUILTIN_ATTR_THEMES.includes(key)) document.documentElement.dataset.theme = key;
+        else document.documentElement.removeAttribute('data-theme');
+    }
+    function applyTheme(key, animate = true) {
+        applyThemeCss(key);
+        if (themeUrlList(key).length > 0) {
+            // 外部/插件主题：注入 <link> 覆盖设计 tokens，再按映射设置 data-theme。
+            applyThemeAttr(key);
         } else {
-            if (link) link.remove();
             if (key && key !== 'menu') document.documentElement.dataset.theme = key;
             else document.documentElement.removeAttribute('data-theme');
             PAL_THEME = null;
@@ -59,10 +86,13 @@
     function getTheme() {
         try { return localStorage.getItem(THEME_KEY) || 'menu'; } catch (e) { return 'menu'; }
     }
-    function initializeTheme(key, urls) {
+    function initializeTheme(key, urls, attrs) {
         setThemeUrls(urls);
+        themeAttrs = attrs || {};
         applyTheme(key, false);
-        const link = document.getElementById('ext-theme');
+        // 多份样式（插件主题）时以最后一份为准：它在层叠中覆盖前面的
+        const links = document.querySelectorAll('link[id^="ext-theme"]');
+        const link = links.length ? links[links.length - 1] : null;
         if (!link) return Promise.resolve(true);
 
         return new Promise(resolve => {

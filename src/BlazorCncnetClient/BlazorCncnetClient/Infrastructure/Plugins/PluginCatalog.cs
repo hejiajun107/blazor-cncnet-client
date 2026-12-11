@@ -256,32 +256,35 @@ public sealed class PluginCatalog
             plugin.ApiVersion = ini.GetIntValue("Plugin", "ApiVersion", 0);
             plugin.Style = NullIfEmpty(ini.GetStringValue("Plugin", "Style", string.Empty).Trim());
             plugin.Script = NullIfEmpty(ini.GetStringValue("Plugin", "Script", string.Empty).Trim());
+            ParseThemes(ini, plugin);
 
             string entryType = ini.GetStringValue("Plugin", "EntryType", string.Empty).Trim();
             string assemblyName = ini.GetStringValue("Plugin", "Assembly", string.Empty).Trim();
 
-            // 纯资源插件（阶段 0）：只声明 Style/Script，无入口类型、无程序集。
+            // 纯资源插件（阶段 0）：只声明 Style/Script/Theme，无入口类型、无程序集。
             // 不涉及契约程序集，故不做 ApiVersion 校验（无类型身份分裂风险）。
             if (entryType.Length == 0)
             {
-                if (plugin.Style is null && plugin.Script is null)
+                if (plugin.Style is null && plugin.Script is null && plugin.Themes.Count == 0)
                 {
-                    Fail(plugin, "未声明任何贡献（EntryType 与 Style/Script 均为空）");
+                    Fail(plugin, "未声明任何贡献（EntryType 与 Style/Script/Theme 均为空）");
                     return;
                 }
 
                 plugin.State = PluginState.Enabled;
-                Log.Information("纯资源插件已启用：{Id}（{Name}）样式={Style} 脚本={Script}",
-                    plugin.Id, plugin.Name, plugin.Style ?? "-", plugin.Script ?? "-");
+                Log.Information("纯资源插件已启用：{Id}（{Name}）样式={Style} 脚本={Script} 主题={Themes}",
+                    plugin.Id, plugin.Name, plugin.Style ?? "-", plugin.Script ?? "-",
+                    plugin.Themes.Count == 0 ? "-" : string.Join(",", plugin.Themes.Select(t => t.Key)));
                 return;
             }
 
-            // 程序集插件：契约版本前置校验（防"同名程序集第二份"导致类型身份分裂）
-            if (plugin.ApiVersion != PluginApi.CurrentVersion)
+            // 程序集插件：契约版本前置校验（防"同名程序集第二份"导致类型身份分裂）。
+            // 规则为「插件不得高于宿主」：契约只做增量演进，旧插件在新宿主上恒可用。
+            if (plugin.ApiVersion > PluginApi.CurrentVersion)
             {
                 plugin.State = PluginState.Disabled;
-                plugin.Error = $"契约版本不匹配（插件 {plugin.ApiVersion} / 宿主 {PluginApi.CurrentVersion}）";
-                Log.Warning("插件 {Id} 契约版本不匹配（插件 {PluginApi} / 宿主 {Host}），已禁用",
+                plugin.Error = $"插件契约版本过新（插件 {plugin.ApiVersion} / 宿主 {PluginApi.CurrentVersion}），请升级客户端";
+                Log.Warning("插件 {Id} 契约版本过新（插件 {PluginApi} / 宿主 {Host}），已禁用",
                     plugin.Id, plugin.ApiVersion, PluginApi.CurrentVersion);
                 return;
             }
@@ -354,6 +357,64 @@ public sealed class PluginCatalog
     }
 
     private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
+
+    /// <summary>
+    /// 解析 plugin.ini 的主题声明：<c>[Theme.&lt;key&gt;]</c> 小节，键 Name/Hint/Style/Attr。
+    /// <para>Style 支持逗号分隔多份（相对插件目录，按声明顺序注入）；Attr 是宿主写到
+    /// <c>&lt;html data-theme&gt;</c> 的值，缺省用主题键。样式文件缺失只告警并跳过该条，
+    /// 不影响插件其余贡献。</para>
+    /// </summary>
+    private static void ParseThemes(IniFile ini, LoadedPlugin plugin)
+    {
+        const string prefix = "Theme.";
+        foreach (string section in ini.GetSections())
+        {
+            if (section is null || !section.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string key = section[prefix.Length..].Trim();
+            if (key.Length == 0)
+                continue;
+
+            string name = ini.GetStringValue(section, "Name", string.Empty).Trim();
+            string hint = ini.GetStringValue(section, "Hint", string.Empty).Trim();
+            string styleRaw = ini.GetStringValue(section, "Style", string.Empty).Trim();
+            string attr = ini.GetStringValue(section, "Attr", key).Trim();
+
+            var styles = new List<string>();
+            foreach (string item in styleRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string relative = item.Trim('/', '\\');
+                if (relative.Length == 0)
+                    continue;
+                if (!File.Exists(SafePath.CombineFilePath(plugin.Directory, relative)))
+                {
+                    Log.Warning("插件 {Id} 主题 {Theme} 的样式文件不存在：{File}", plugin.Id, key, relative);
+                    continue;
+                }
+                styles.Add(relative);
+            }
+
+            if (styles.Count == 0)
+            {
+                // 仅切换 data-theme 属性（外观由插件脚本负责）也是有效声明；
+                // 但没有样式又没有 Attr 时什么都不会发生，提示一下便于排错。
+                if (attr.Length == 0)
+                    Log.Warning("插件 {Id} 主题 {Theme} 未声明有效样式与 Attr，已跳过", plugin.Id, key);
+                else
+                    Log.Warning("插件 {Id} 主题 {Theme} 无样式文件，仅切换 data-theme={Attr}", plugin.Id, key, attr);
+            }
+
+            plugin.Themes.Add(new PluginTheme
+            {
+                Key = key,
+                Name = name.Length > 0 ? name : key,
+                Hint = hint.Length > 0 ? hint : null,
+                Styles = styles,
+                DataTheme = attr
+            });
+        }
+    }
 
     /// <summary>
     /// 插件私有依赖兜底：默认解析失败时，从插件目录旁加载

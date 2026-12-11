@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
+using BlazorCncnetClient.Infrastructure.Plugins;
+
 using CnCNetClient.Core;
 using CnCNetClient.Tools;
 
@@ -62,18 +64,28 @@ public sealed class ThemeProvider : IThemeProvider
     private readonly ILogger<ThemeProvider> _logger;
     private readonly UiDefinitionService _uiDefs;
     private readonly GameContentServer _content;
+    private readonly PluginCatalog _plugins;
     private readonly List<ThemeInfo> _themes = [Menu, Inner, Ra, Console, Cyberpunk, Orange];
-    private readonly Dictionary<string, string> _externalCss = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>主题键 → 样式表 URL 列表（插件主题可多份，按顺序注入，后者覆盖前者）。</summary>
+    private readonly Dictionary<string, string[]> _externalCss = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>主题键 → 写到 html[data-theme] 的值（仅插件主题与内置 link 主题需要）。</summary>
+    private readonly Dictionary<string, string> _dataThemes = new(StringComparer.OrdinalIgnoreCase);
     private ThemeInfo _current = Menu;
     private bool _initialized;
     private bool _externalLoaded;
 
-    public ThemeProvider(IJSRuntime js, ILogger<ThemeProvider> logger, UiDefinitionService uiDefs, GameContentServer contentServer)
+    public ThemeProvider(
+        IJSRuntime js,
+        ILogger<ThemeProvider> logger,
+        UiDefinitionService uiDefs,
+        GameContentServer contentServer,
+        PluginCatalog plugins)
     {
         _js = js;
         _logger = logger;
         _uiDefs = uiDefs;
         _content = contentServer;
+        _plugins = plugins;
     }
 
     public ThemeInfo Current => _current;
@@ -97,12 +109,19 @@ public sealed class ThemeProvider : IThemeProvider
 
             // F1：加载外部主题目录（[Themes] 节）并把 CSS 地址表交给前端注入
             LoadExternalThemes();
+            // 插件提供的主题（plugin.ini [Theme.*] / IPluginUiRegistrar.AddTheme）
+            LoadPluginThemes();
             // 内置「战场指挥」（ra）与「控制台」（console）：与外部主题共用 <link> 注入链路，
             // 但资源随宿主打包，始终可用
-            _externalCss[Ra.Key] = COMMAND_THEME_CSS;
-            _externalCss[Console.Key] = CONSOLE_THEME_CSS;
-            _externalCss[Cyberpunk.Key] = CYBERPUNK_THEME_CSS;
-            _externalCss[Orange.Key] = ORANGE_THEME_CSS;
+            _externalCss[Ra.Key] = [COMMAND_THEME_CSS];
+            _externalCss[Console.Key] = [CONSOLE_THEME_CSS];
+            _externalCss[Cyberpunk.Key] = [CYBERPUNK_THEME_CSS];
+            _externalCss[Orange.Key] = [ORANGE_THEME_CSS];
+            // 内置 link 主题保留 data-theme（插件可按 :root[data-theme=…] 覆盖变量）
+            _dataThemes[Ra.Key] = Ra.Key;
+            _dataThemes[Console.Key] = Console.Key;
+            _dataThemes[Cyberpunk.Key] = Cyberpunk.Key;
+            _dataThemes[Orange.Key] = Orange.Key;
             // [UI] HiddenThemes：MOD 可隐藏内置主题（menu/inner/ra）或外部主题
             ApplyHiddenThemes();
             // 权威来源：settings INI [MultiPlayer] Theme（spec §6.10 方案 A）；
@@ -111,7 +130,7 @@ public sealed class ThemeProvider : IThemeProvider
             if (string.IsNullOrEmpty(persisted))
                 persisted = _uiDefs.DefaultTheme;
             var theme = Resolve(persisted);
-            if (!await _js.InvokeAsync<bool>("cncnet.initializeTheme", theme.Key, _externalCss))
+            if (!await _js.InvokeAsync<bool>("cncnet.initializeTheme", theme.Key, _externalCss, _dataThemes))
             {
                 _logger.LogWarning("启动主题样式加载失败：{Key}，回退默认主题", theme.Key);
                 theme = _themes.FirstOrDefault(t => t.Key == Menu.Key) ?? Menu;
@@ -215,8 +234,55 @@ public sealed class ThemeProvider : IThemeProvider
             }
 
             _themes.Add(new ThemeInfo(name, displayName, hint, ResolveMenuMusicUrl(relativeDir)));
-            _externalCss[name] = _content.MapUrl(SafePath.CombineFilePath(relativeDir, "theme.css"));
+            _externalCss[name] = [_content.MapUrl(SafePath.CombineFilePath(relativeDir, "theme.css"))];
             _logger.LogInformation("外部主题已加载：{Key} → {Dir}", name, relativeDir);
+        }
+    }
+
+    /// <summary>
+    /// 合并插件提供的主题（plugin.ini <c>[Theme.*]</c> 或 <c>IPluginUiRegistrar.AddTheme</c>）。
+    /// <para>与内置/外部主题重名时跳过并告警（避免插件顶掉宿主主题）；MUSIC 沿用内置解析结果，
+    /// 插件暂不支持自带主菜单音乐。样式文件按声明顺序映射为内容 URL，注入顺序即覆盖顺序。</para>
+    /// </summary>
+    private void LoadPluginThemes()
+    {
+        if (!_plugins.Enabled.Any())
+            return;
+
+        if (!_content.IsRunning)
+        {
+            _logger.LogWarning("插件主题未加载：内容伺服不可用");
+            return;
+        }
+
+        string? music = _themes.FirstOrDefault(t => t.Key == Menu.Key)?.MusicUrl;
+
+        foreach (var plugin in _plugins.Enabled)
+        {
+            foreach (var theme in plugin.Themes)
+            {
+                if (_themes.Any(t => string.Equals(t.Key, theme.Key, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _logger.LogWarning("插件 {Id} 的主题 {Key} 与已有主题重名，已跳过", plugin.Id, theme.Key);
+                    continue;
+                }
+
+                var urls = new List<string>();
+                foreach (string style in theme.Styles)
+                {
+                    string relative = SafePath.CombineFilePath(plugin.RelativeDirectory, style);
+                    urls.Add(_content.MapUrl(relative));
+                }
+
+                _themes.Add(new ThemeInfo(theme.Key, theme.Name, theme.Hint ?? string.Empty, music, theme.DataTheme));
+                if (urls.Count > 0)
+                    _externalCss[theme.Key] = [.. urls];
+                if (!string.IsNullOrEmpty(theme.DataTheme))
+                    _dataThemes[theme.Key] = theme.DataTheme;
+
+                _logger.LogInformation("插件主题已加载：{Id} / {Key}（{Name}）样式={Count} data-theme={Attr}",
+                    plugin.Id, theme.Key, theme.Name, urls.Count, theme.DataTheme ?? "-");
+            }
         }
     }
 
