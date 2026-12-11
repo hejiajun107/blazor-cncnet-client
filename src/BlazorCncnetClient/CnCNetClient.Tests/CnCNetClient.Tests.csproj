@@ -16,8 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\BlazorCncnetClient\BlazorCncnetClient.csproj" />
-    <Content Include="../../../plugin-center/plugin-catalog.json" Link="plugin-catalog.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\CnCNetClient.Core\CnCNetClient.Core.csproj" />
     <ProjectReference Include="..\CnCNetClient.Domain\CnCNetClient.Domain.csproj" />
     <ProjectReference Include="..\CnCNetClient.Online\CnCNetClient.Online.csproj" />
