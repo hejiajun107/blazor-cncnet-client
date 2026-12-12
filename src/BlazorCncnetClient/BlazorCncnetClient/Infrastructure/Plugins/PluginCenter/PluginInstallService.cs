@@ -138,8 +138,9 @@ public sealed class PluginInstallService(PluginCenterDefinitionService definitio
         // 纯资源插件不涉及契约程序集，宿主也不校验 ApiVersion。
         if (resourceOnly && entryType.Length > 0)
             throw new PluginPackageException("This catalog entry only supports resource plugins.");
-        if (!resourceOnly && api != PluginApi.CurrentVersion)
-            throw new PluginPackageException($"Incompatible plugin API {api}; this client requires {PluginApi.CurrentVersion}.");
+        // 契约保持向下兼容：只拒绝比宿主更新的插件，与运行时加载器的判定保持一致。
+        if (!resourceOnly && api > PluginApi.CurrentVersion)
+            throw new PluginPackageException($"Incompatible plugin API {api}; this client supports plugin API {PluginApi.CurrentVersion} and older.");
         if (entryType.Length == 0 && style.Length == 0 && script.Length == 0)
             throw new PluginPackageException("plugin.ini must declare an EntryType, Style or Script.");
         foreach (string path in new[] { assembly, style, script }.Where(path => path.Length > 0))
