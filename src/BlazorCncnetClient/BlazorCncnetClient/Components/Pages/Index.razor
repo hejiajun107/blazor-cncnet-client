@@ -65,9 +65,10 @@
             {
                 <button class="btn" @onclick="ReDetect">@T("Index.ReDetect", "Check again")</button>
             }
-#if DEBUG
-            <button class="btn" @onclick="PreviewMainMenu">@T("Index.PreviewMenu", "Preview main menu (dev)")</button>
-#endif
+            @if (ShowPreviewMenu)
+            {
+                <button class="btn" @onclick="PreviewMainMenu">@T("Index.PreviewMenu", "Preview main menu (dev)")</button>
+            }
         </div>
     }
 </div>
@@ -84,8 +85,12 @@
 
     private bool _busy;
 
-    /// <summary>本次运行是否已自动进入主菜单（保证仅自动跳转一次，ESC 返回首页时仍停留检测页）。</summary>
-    private static bool _autoEnteredMainMenu;
+    /// <summary>开发期「预览主菜单」入口仅 Debug 构建显示（Razor 标记中不能直接写 #if）。</summary>
+#if DEBUG
+    private const bool ShowPreviewMenu = true;
+#else
+    private const bool ShowPreviewMenu = false;
+#endif
 
     /// <summary>LocalGame 未配置时 GameCollection 使用的兜底 ID（null 表示配置正常）。</summary>
     private string? _localGameFallbackId;
@@ -116,10 +121,8 @@
         }
 
         // 环境就绪且无缺失文件时直接进入主菜单；检测页只在出错时停留。
-        // 仅自动跳转一次，之后从主菜单 ESC 返回首页时仍停留在检测页。
-        if (!_autoEnteredMainMenu && Env.IsReady && GameFiles.MissingFiles.Length == 0)
+        if (Env.IsReady && GameFiles.MissingFiles.Length == 0)
         {
-            _autoEnteredMainMenu = true;
             Logger.LogInformation("环境就绪，自动进入主菜单");
             Nav.NavigateTo("/menu");
             return;

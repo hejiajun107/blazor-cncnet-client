@@ -14,13 +14,14 @@
 @inject IJSRuntime JS
 
 <div class="plugin-center">
-    <header class="plugin-center-header">
-        <button class="pc-button" @onclick='() => Nav.NavigateTo("/")'>@T("返回主菜单", "Main Menu")</button>
-        <h1>@T("插件中心", "Plugin Center")</h1>
-        <div class="plugin-operations" role="group" aria-label="@T("目录语言", "Catalog language")">
-            <button class="pc-button" aria-pressed="@Aria(_chinese)" @onclick="() => SetLanguageAsync(true)">中文</button>
-            <button class="pc-button" aria-pressed="@Aria(!_chinese)" @onclick="() => SetLanguageAsync(false)">English</button>
+    <header class="settings-top">
+        <div class="st-left">
+            <button class="mb-btn" @onclick='() => Nav.NavigateTo("/menu")'>‹ @T("返回主菜单", "Main Menu")</button>
         </div>
+        <div class="st-mid">
+            <span class="st-title">@T("插件中心", "Plugin Center")</span>
+        </div>
+        <div class="st-right"></div>
     </header>
 
     @if (_hidden)
@@ -222,14 +223,6 @@
         _selected = entry;
         _notice = _error = _logPath = null;
         lock (_log) _log.Clear();
-        await ReadSelectedAsync();
-    }
-
-    private async Task SetLanguageAsync(bool chinese)
-    {
-        if (_chinese == chinese) return;
-        _chinese = chinese;
-        UpdateStatusLabels();
         await ReadSelectedAsync();
     }
 

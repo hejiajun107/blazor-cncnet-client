@@ -241,30 +241,6 @@ select option{background:#241007;color:var(--text)}
   content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
   background:linear-gradient(180deg,rgba(255,138,61,.10),transparent 35%,transparent 72%,rgba(255,111,145,.12));
 }
-/* 橙子切片：锥形渐变 + 半透明中心，作为纯装饰 */
-.viewport::before{
-  content:"";position:absolute;right:-46px;bottom:-52px;width:190px;height:190px;z-index:3;pointer-events:none;
-  border-radius:50%;opacity:.32;filter:blur(.4px);
-  background:
-    radial-gradient(circle,rgba(255,245,235,.55) 0 12%,transparent 13%),
-    conic-gradient(from 8deg,
-      rgba(255,178,107,.85) 0 18deg,rgba(255,245,235,.35) 18deg 26deg,
-      rgba(255,162,80,.80) 26deg 44deg,rgba(255,245,235,.35) 44deg 52deg,
-      rgba(255,178,107,.85) 52deg 70deg,rgba(255,245,235,.35) 70deg 78deg,
-      rgba(255,162,80,.80) 78deg 96deg,rgba(255,245,235,.35) 96deg 104deg,
-      rgba(255,178,107,.85) 104deg 122deg,rgba(255,245,235,.35) 122deg 130deg,
-      rgba(255,162,80,.80) 130deg 148deg,rgba(255,245,235,.35) 148deg 156deg,
-      rgba(255,178,107,.85) 156deg 174deg,rgba(255,245,235,.35) 174deg 182deg,
-      rgba(255,162,80,.80) 182deg 200deg,rgba(255,245,235,.35) 200deg 208deg,
-      rgba(255,178,107,.85) 208deg 226deg,rgba(255,245,235,.35) 226deg 234deg,
-      rgba(255,162,80,.80) 234deg 252deg,rgba(255,245,235,.35) 252deg 260deg,
-      rgba(255,178,107,.85) 260deg 278deg,rgba(255,245,235,.35) 278deg 286deg,
-      rgba(255,162,80,.80) 286deg 304deg,rgba(255,245,235,.35) 304deg 312deg,
-      rgba(255,178,107,.85) 312deg 330deg,rgba(255,245,235,.35) 330deg 338deg,
-      rgba(255,162,80,.80) 338deg 356deg,rgba(255,245,235,.35) 356deg 364deg);
-  -webkit-mask:radial-gradient(circle,#000 64%,transparent 65%);
-  mask:radial-gradient(circle,#000 64%,transparent 65%);
-}
 .mbtn .txt .cn{letter-spacing:.04em}
 
 /* ── 10. 加载 / 闪屏 ────────────────────────────────────────── */

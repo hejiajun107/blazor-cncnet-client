@@ -8,23 +8,18 @@
     max-height: 100vh;
     overflow: hidden;
     box-sizing: border-box;
-    padding: 1.25rem;
-    gap: 1rem;
+    padding: var(--lay-settings-pad);
+    gap: var(--lay-settings-gap);
 }
 
-.plugin-center-header, .plugin-operations, .plugin-tags {
+.plugin-operations, .plugin-tags {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: .55rem;
 }
 
-.plugin-center-header {
-    justify-content: space-between;
-    flex-shrink: 0;
-}
-
-.plugin-center-header h1, .plugin-detail h2 {
+.plugin-detail h2 {
     font-size: 1.35rem;
     margin: 0;
 }
@@ -165,6 +160,17 @@
     border-collapse: collapse;
     width: max-content;
     min-width: 100%;
+}
+
+/* 含截图的表格（如双列对比图）：锁定表格宽度，让图片缩放进单元格，避免撑出横向滚动条 */
+.plugin-readme ::deep table:has(img) {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.plugin-readme ::deep table:has(img) img {
+    width: 100%;
+    height: auto;
 }
 
 .plugin-readme ::deep th,
