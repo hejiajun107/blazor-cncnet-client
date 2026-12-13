@@ -215,6 +215,9 @@ namespace CnCNetClient.Core
             // 默认取桌面推荐分辨率；移植版固定下限 1280x720 与窗口最小尺寸一致）
             ClientResolutionX = new IntSetting(iniFile, VIDEO, "ClientResolutionX", 1280);
             ClientResolutionY = new IntSetting(iniFile, VIDEO, "ClientResolutionY", 720);
+            // 窗口位置（上次退出时的左上角坐标，由 WindowPlacement 保存、Program 启动时还原）
+            WindowX = new IntSetting(iniFile, VIDEO, "WindowX", 100);
+            WindowY = new IntSetting(iniFile, VIDEO, "WindowY", 100);
             DisplayToggleableExtraTextures = new BoolSetting(iniFile, VIDEO, "DisplayToggleableExtraTextures", true);
 
             // RA1 reads MultiplayerScoreVolume instead of ScoreVolume. This value is handled when saving
@@ -334,6 +337,8 @@ namespace CnCNetClient.Core
         public BoolSetting BackBufferInVRAM { get; private set; }
         public IntSetting ClientResolutionX { get; set; }
         public IntSetting ClientResolutionY { get; set; }
+        public IntSetting WindowX { get; private set; }
+        public IntSetting WindowY { get; private set; }
         public BoolSetting BorderlessWindowedClient { get; private set; }
         public BoolSetting IntegerScaledClient { get; private set; }
         public IntSetting ClientFPS { get; private set; }

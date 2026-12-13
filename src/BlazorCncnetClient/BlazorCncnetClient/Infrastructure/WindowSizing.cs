@@ -20,6 +20,13 @@ internal static class WindowSizing
         public int Bottom;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForSystem();
 
@@ -28,6 +35,41 @@ internal static class WindowSizing
 
     [DllImport("user32.dll")]
     private static extern bool AdjustWindowRectEx(ref RECT rect, uint style, bool menu, uint exStyle);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+
+    private const uint MONITOR_DEFAULTTONULL = 0;
+
+    /// <summary>
+    /// 坐标是否落在任一显示器上。用于还原上次窗口位置时判断显示器是否已变更
+    /// （例如上次在外接屏上退出、这次外接屏已拔掉）。
+    /// </summary>
+    public static bool IsOnAnyMonitor(int x, int y)
+        => MonitorFromPoint(new POINT { X = x, Y = y }, MONITOR_DEFAULTTONULL) != IntPtr.Zero;
+
+    /// <summary>
+    /// 读取窗口外框左上角坐标；窗口已销毁或句柄无效时返回 false。
+    /// 用于窗口位置持久化（InfiniFrame 的运行期 Position 读数在窗口销毁后不可靠）。
+    /// </summary>
+    public static bool TryGetWindowPosition(IntPtr handle, out int left, out int top)
+    {
+        left = 0;
+        top = 0;
+
+        if (handle == IntPtr.Zero)
+            return false;
+
+        if (!GetWindowRect(handle, out RECT rect))
+            return false;
+
+        left = rect.Left;
+        top = rect.Top;
+        return true;
+    }
 
     /// <summary>
     /// 返回能让客户区达到 <paramref name="clientWidth"/> x <paramref name="clientHeight"/> 的外框尺寸。

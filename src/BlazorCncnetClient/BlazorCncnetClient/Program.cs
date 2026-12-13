@@ -86,6 +86,7 @@ namespace BlazorCncnetClient
 
             InfiniFrameBlazorApp app;
             AppExitNotifier exitNotifier;
+            WindowPlacement? windowPlacement = null;
             try
             {
             // M4.2 语言切换（spec §6.8，镜像原版 PreStartup）：先记录启动 UI 文化，
@@ -219,6 +220,16 @@ namespace BlazorCncnetClient
                 var clientResY = Math.Max(720, (int)UserINISettings.Instance.ClientResolutionY);
                 var (windowWidth, windowHeight) = WindowSizing.FromClientSize(clientResX, clientResY);
                 var (minWindowWidth, minWindowHeight) = WindowSizing.FromClientSize(1280, 720);
+
+                // 窗口位置：还原上次退出时的坐标（ClientSettings.ini [Video] WindowX/Y）。
+                // 上次所在的显示器已不存在（坐标不在任何显示器上）时，退回主显示器居中。
+                int windowX = (int)UserINISettings.Instance.WindowX;
+                int windowY = (int)UserINISettings.Instance.WindowY;
+                if (WindowSizing.IsOnAnyMonitor(windowX, windowY))
+                    builder.SetLocation(windowX, windowY);
+                else
+                    builder.CenteredOnMainMonitor(true);
+
                 builder
                     // .SetTransparent(true)
                     // .SetChromeless(true)
@@ -230,7 +241,6 @@ namespace BlazorCncnetClient
                     // .SetUseOsDefaultLocation(true);
                     .SetTitle(windowTitle)
                     // 用 int 重载，避免宿主层引入 System.Drawing
-                    .SetLocation(100, 100)
                     .SetSize(windowWidth, windowHeight)
                     .SetMinSize(minWindowWidth, minWindowHeight) // 最小客户区 1280x720（适配 1280*720 / 1920*1080）
                     .EnableDevTools(true)
@@ -252,6 +262,10 @@ namespace BlazorCncnetClient
 
             // ── 插件机制阶段三：Build 后初始化（此处可解析全部宿主服务，如 CnCNetManager）──
             pluginCatalog.InitializeAll(app.ServiceProvider);
+
+            // 窗口位置持久化：运行期采样窗口坐标，退出时写回 ClientSettings.ini（下次启动还原）。
+            if (app.ServiceProvider.GetService(typeof(IInfiniFrameWindow)) is IInfiniFrameWindow mainWindow)
+                windowPlacement = new WindowPlacement(mainWindow);
 
             // M4.2 游戏翻译表预加载：SkirmishService / GameRoomService / LanGameRoomService
             // 在字段初始化时就调用 GameOptionsIniLoader.Load，后者依赖已加载的 Translation.Instance。
@@ -308,6 +322,10 @@ namespace BlazorCncnetClient
             }
             finally
             {
+                // 记录本次窗口位置（需在窗口销毁读数失效前采样，故由 tracker 提前采集）。
+                windowPlacement?.Persist();
+                windowPlacement?.Dispose();
+
                 // 窗口已关闭（Run 返回），在进程退出前通知订阅方持久化状态。
                 exitNotifier.NotifyExiting();
             }
