@@ -1,7 +1,7 @@
 {
   "$schema": "./plugin-catalog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-13",
   "plugins": [
     {
       "id": "tips",
@@ -35,6 +35,21 @@
       "branch": "main",
       "author": "BlazorCNCNetClientPlugins",
       "tags": ["background", "video", "ui"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
+    },
+    {
+      "id": "map-preview",
+      "name": { "zh": "地图预览", "en": "Map Preview" },
+      "summary": {
+        "zh": "在遭遇战、多人游戏与局域网里点击大地图预览弹出全屏浮层：滚轮缩放、拖动平移、双击复位，配色跟随当前主题。",
+        "en": "Click the large map preview in Skirmish, Multiplayer and LAN to open a full-screen viewer with wheel zoom, drag pan and double-click reset, themed to the active theme."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-map-preview",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["map", "ui", "preview"],
       "minApiVersion": 1,
       "readme": { "zh": "README.md", "en": "README.md" },
       "asset": true
