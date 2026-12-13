@@ -408,12 +408,7 @@
             <div class="cr-row">
                 <label class="cr-field">
                     <span>@T("Lobby.MaxPlayers", "Max players")</span>
-                    <select value="@_createMaxPlayers" @onchange="OnCreateMaxPlayersChange">
-                        @for (int p = 2; p <= 8; p++)
-                        {
-                            <option value="@p">@Players(p)</option>
-                        }
-                    </select>
+                    <TextSelect Value="@_createMaxPlayers.ToString()" Items="CreateMaxPlayerItems" ValueChanged="OnCreateMaxPlayersSelect" />
                 </label>
                 <label class="cr-field">
                     <span>@T("Lobby.PasswordOptional", "Password (optional)")</span>
@@ -534,6 +529,10 @@
 
     /// <summary>人数文案（“N 人” / “N players”）。</summary>
     private static string Players(int n) => string.Format(UiText.T("Lobby.NPlayers", "{0} players"), n);
+
+    /// <summary>建房「最大人数」下拉项（2–8 人）。</summary>
+    private IReadOnlyList<TextSelectItem> CreateMaxPlayerItems =>
+        Enumerable.Range(2, 7).Select(p => new TextSelectItem(p.ToString(), Players(p))).ToList();
 
     /// <summary>带参数的文案（占位符 {0}…）。</summary>
     private static string F(string key, string fallback, params object[] args)
@@ -851,9 +850,9 @@
 
     private void OnCreateRoomNameInput(ChangeEventArgs e) => _createRoomName = e.Value?.ToString() ?? string.Empty;
 
-    private void OnCreateMaxPlayersChange(ChangeEventArgs e)
+    private void OnCreateMaxPlayersSelect(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int mp))
+        if (int.TryParse(value, out int mp))
             _createMaxPlayers = Math.Clamp(mp, 2, 8);
     }
 

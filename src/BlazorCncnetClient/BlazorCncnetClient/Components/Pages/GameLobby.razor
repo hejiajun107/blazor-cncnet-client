@@ -634,32 +634,30 @@ else
                 <span>@T("GameLobby.RoomSettings", "Room settings")</span>
                 <button type="button" class="gop-close" @onclick="CloseRoomSettings" title="@T("Common.Close", "Close")">✕</button>
             </div>
-            <div class="roomset-body">
-                <div class="cfg-row">
-                    <label>@T("Lobby.RoomName", "Room name")</label>
-                    <input class="gl-input" maxlength="40" value="@_roomNameDraft" @oninput="OnRoomNameInput" @onchange="CommitRoomName" />
-                </div>
-                <div class="cfg-row">
-                    <label>@T("Lobby.MaxPlayers", "Max players")</label>
+            <label class="cr-field">
+                <span>@T("Lobby.RoomName", "Room name")</span>
+                <input maxlength="40" value="@_roomNameDraft" @oninput="OnRoomNameInput" @onchange="CommitRoomName" />
+            </label>
+            <div class="cr-row">
+                <label class="cr-field">
+                    <span>@T("Lobby.MaxPlayers", "Max players")</span>
                     <TextSelect Value="@Room.MaxPlayers.ToString()" Items="MaxPlayerItems" ValueChanged="OnMaxPlayersSelect" />
-                </div>
-                <div class="cfg-row">
-                    <label>@T("GameLobby.SkillLevel", "Skill level")</label>
+                </label>
+                <label class="cr-field">
+                    <span>@T("GameLobby.SkillLevel", "Skill level")</span>
                     <TextSelect Value="@Room.SkillLevel.ToString()" Items="SkillLevelItems" ValueChanged="OnSkillSelect" />
-                </div>
-                <div class="cfg-row">
-                    <label>@T("Lobby.RoomPassword", "Room password")</label>
-                    <input class="gl-input" type="password" maxlength="32"
-                           placeholder="@(Room.IsCustomPassword ? T("GameLobby.PasswordPlaceholder", "Password set (type a new one to change, clear and press Enter to remove)") : T("GameLobby.PublicRoomPlaceholder", "Leave empty = public room"))"
-                           value="@_passwordDraft" @oninput="OnPasswordInput" @onchange="CommitRoomPassword" />
-                </div>
-                <div class="cfg-row">
-                    <button class="mb-btn @(Room.Locked ? "danger" : "")" @onclick="OnToggleLock">
-                        @(Room.Locked ? T("GameLobby.UnlockRoom", "Unlock room") : T("GameLobby.LockRoom", "Lock room"))
-                    </button>
-                </div>
+                </label>
             </div>
+            <label class="cr-field">
+                <span>@T("Lobby.RoomPassword", "Room password")</span>
+                <input type="password" maxlength="32"
+                       placeholder="@(Room.IsCustomPassword ? T("GameLobby.PasswordPlaceholder", "Password set (type a new one to change, clear and press Enter to remove)") : T("GameLobby.PublicRoomPlaceholder", "Leave empty = public room"))"
+                       value="@_passwordDraft" @oninput="OnPasswordInput" @onchange="CommitRoomPassword" />
+            </label>
             <div class="cr-actions">
+                <button type="button" class="mb-btn @(Room.Locked ? "danger" : "")" @onclick="OnToggleLock">
+                    @(Room.Locked ? T("GameLobby.UnlockRoom", "Unlock room") : T("GameLobby.LockRoom", "Lock room"))
+                </button>
                 <button type="button" class="mb-btn primary" @onclick="CloseRoomSettings">
                     @T("Common.Close", "Close")
                 </button>
