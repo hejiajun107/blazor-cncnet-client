@@ -234,6 +234,9 @@ namespace BlazorCncnetClient
                     .SetSize(windowWidth, windowHeight)
                     .SetMinSize(minWindowWidth, minWindowHeight) // 最小客户区 1280x720（适配 1280*720 / 1920*1080）
                     .EnableDevTools(true)
+                    // 屏蔽 WebView2 默认右键菜单（刷新/另存为等）：界面的自定义右键菜单由页面自身处理，
+                    // 不依赖原生菜单。
+                    .EnableContextMenu(false)
                     // 解除 WebView2/Chromium 的自动播放限制（autoplay-policy）：
                     // 主菜单音乐与界面悬停音效无需等待用户手势即可发声。
                     .EnableMediaAutoplay(true)
