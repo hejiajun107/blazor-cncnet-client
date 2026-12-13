@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 第二阶段更新器（原生移植自 CnCNet/xna-cncnet-client 的 SecondStageUpdater）：
+         客户端第一阶段下载解压完成并退出后，由它把 Updater\ 暂存目录覆盖到安装根并重启启动器。
+         NativeAOT 编译为单文件裸原生 exe，目标机不需要安装 .NET 运行时。
+         协议不变：SecondStageUpdater.exe <调用方exe名> "<安装根>"。 -->
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>SecondStageUpdater</AssemblyName>
+    <RootNamespace>SecondStageUpdater</RootNamespace>
+    <Description>CnCNet Client Second-Stage Updater (NativeAOT port).</Description>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>2.14.0</Version>
+    <FileVersion>2.14.0.0</FileVersion>
+  </PropertyGroup>
+
+</Project>

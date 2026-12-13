@@ -11,7 +11,7 @@
 
 - 环境检测需指向已安装的 RA2/YR 游戏本体（`Resources/` 存在且含 `ClientDefinitions.ini`）；更新镜像表读 `Resources/UpdaterConfig.ini`（`[DownloadMirrors]`）。
 - 本地版本信息读游戏根目录 `version` 文件（`[DTA] Version / UpdaterVersion / FileVersions`）。
-- 端到端演练（D6.2）需要：本地测试更新镜像（HTTP，放置 `version` 清单 + `.lzma` 归档）或公网 CnCNet 镜像；`Resources/BinariesNET8/Updater/SecondStageUpdater.dll` 存在。
+- 端到端演练（D6.2）需要：本地测试更新镜像（HTTP，放置 `version` 清单 + `.lzma` 归档）或公网 CnCNet 镜像；`Resources/BinariesNET8/Updater/SecondStageUpdater.exe` 存在（自建 NativeAOT 版，`tools/publish.ps1` 会一并发布）。该 exe 缺失时才回退到 `SecondStageUpdater.dll`（需目标机装 .NET 运行时）。
 - 验收辅助：观察 `GamePath/Updater/` 目录（下载解压落地）、`GamePath/version`（更新后版本号）、SecondStageUpdater.log（`Client/SecondStageUpdater.log`）。
 
 ## 1. 设置中心「更新」Tab（D6.1 手动查询 / 下载解压）
@@ -52,7 +52,7 @@
 |---|------|---------|------|
 | 4.1 | 本地镜像准备 | 在可访问的 HTTP 服务放置 `version`（含 `[DTA] Version` 高于本地、`[FileVersions]` 条目 + 对应归档）与 `.lzma` 文件；`Resources/UpdaterConfig.ini` 指向该镜像 | ☐ |
 | 4.2 | 检查 → 更新 | 设置「更新」Tab：立即检查 → 发现新版本 → 立即更新 → 文件下载到 `GamePath/Updater/` → LZMA 解压 | ☐ |
-| 4.3 | SecondStageUpdater | `Resources/BinariesNET8/Updater/SecondStageUpdater.dll` 存在时以 `dotnet ... SecondStageUpdater.dll {exe名} "{GamePath}"` 启动；客户端退出后其复制 `Updater/` 文件到根目录并重启客户端 | ☐ |
+| 4.3 | SecondStageUpdater | 启动顺序：`Resources/BinariesNET8/Updater/SecondStageUpdater.exe`（NativeAOT，无运行时依赖）优先；缺失时回退 `SecondStageUpdater.dll`（`dotnet ... {exe名} "{GamePath}"`）。客户端退出后其复制 `Updater/` 文件到根目录并重启客户端。`clientupdt.dat` 为旧 DTALauncherUpdater 协议，仅识别记日志、不再启动 | ☐ |
 | 4.4 | 新 exe 名透传 | SecondStageUpdater 使用 `CallingExecutableFileName`（`BlazorCncnetClient.exe`）等待对应进程退出、跳过自身/依赖文件、读取 `ClientDefinitions.ini [Settings] LauncherExe` 重启 | ☐ |
 | 4.5 | 版本回放 | 更新后 `version` 文件更新为新版本；重启客户端后「更新」Tab 显示已是最新 | ☐ |
 
@@ -72,3 +72,9 @@
 - 本机无更新镜像/公网不可达时，检查显示失败属预期（D6.1 验收需可访问镜像或本地演练服务）。
 - SecondStageUpdater 依赖游戏目录资源（`Resources/BinariesNET8/Updater/`、`ClientDefinitions.ini` 的 `LauncherExe`）；演练前需确认这些文件存在。
 - 更新会向 `GamePath/Updater/` 写入下载文件，属正常流程；取消更新时残留文件由客户端下次更新清理（原版同行为）。
+- 自动化演练（不开 GUI）：`tools/update-e2e` 可起本地镜像并直接驱动 `Updater` API：
+  1. `update-e2e stage -publish <新版目录> -out <镜像目录> -version 1.0.0 -archive`（新版目录里可放 `Resources/BinariesNET8/Updater/SecondStageUpdater.exe` 以覆盖更新器自身）
+  2. `update-e2e verify -stage <镜像目录> -game <临时安装根> -scenario outdated -local-version 0.0.1 -restart -updater <SecondStageUpdater.exe> [-content-dir <游戏内容根>]`
+     （`-content-dir` 用于模拟 `launcher.ini [Layout] GameDir` 的自定义游戏目录布局）
+  `-restart` 会走完"下载 → 启动第二阶段 → 触发 Restart → 进程退出"，替换结果（`version` / 文件落位 / `Client/SecondStageUpdater.log`）在进程退出后于安装根断言。
+- 自定义游戏目录（`launcher.ini [Layout] GameDir`、`--game-dir`、`CNCNET_GAME_DIR`）**必须位于安装根之内**（如 `game`）。指向安装根之外（绝对路径/跨盘）时，更新会在下载阶段被安全拒绝（`Update path escapes the installation roots`）：`version` 保持原值、不留半成品文件，属预期边界。

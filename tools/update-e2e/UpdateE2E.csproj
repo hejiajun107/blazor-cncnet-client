@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\blazor-cncnet-client\src\BlazorCncnetClient\CnCNetClient.Updater\CnCNetClient.Updater.csproj" />
+    <ProjectReference Include="..\..\src\BlazorCncnetClient\CnCNetClient.Updater\CnCNetClient.Updater.csproj" />
   </ItemGroup>
 
 </Project>

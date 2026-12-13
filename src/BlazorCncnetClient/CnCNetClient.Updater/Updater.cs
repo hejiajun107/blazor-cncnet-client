@@ -40,11 +40,17 @@ using CnCNetClient.Tools;
 
 public static class Updater
 {
-#if NETFRAMEWORK
-    private const string SECOND_STAGE_UPDATER = "SecondStageUpdater.exe";
-#else
-    private const string SECOND_STAGE_UPDATER = "SecondStageUpdater.dll";
-#endif
+    /// <summary>
+    /// 第二阶段更新器文件名（不含扩展名）。优先用 NativeAOT 单文件 exe（无需 .NET 运行时），
+    /// 其次回退到框架依赖的 .dll（由 dotnet 启动）。legacy 的 clientupdt.dat 是旧 DTALauncherUpdater，
+    /// 参数协议不同（&lt;新文件名&gt; &lt;原文件名&gt;），故只识别记日志、不再启动。
+    /// </summary>
+    private const string SECOND_STAGE_UPDATER_BASE_NAME = "SecondStageUpdater";
+
+    private const string SECOND_STAGE_UPDATER_EXE = SECOND_STAGE_UPDATER_BASE_NAME + ".exe";
+
+    private const string SECOND_STAGE_UPDATER_DLL = SECOND_STAGE_UPDATER_BASE_NAME + ".dll";
+
     private const string LEGACY_SECOND_STAGE_UPDATER = "clientupdt.dat";
 
     public const string VERSION_FILE = "version";
@@ -359,6 +365,26 @@ public static class Updater
         }
 
         return rel;
+    }
+
+    /// <summary>
+    /// 更新失败时恢复安装根下的 version 记录：启动第二阶段前会删除旧 version，
+    /// 一旦第二阶段组件缺失或启动失败，必须还原，避免已安装版本丢失、后续重试无法恢复。
+    /// </summary>
+    private static void RestoreInstalledVersionFile()
+    {
+        FileInfo versionFile = SafePath.GetFile(GamePath, VERSION_FILE);
+
+        if (versionFile.Exists)
+            return;
+
+        FileInfo versionBackup = SafePath.GetFile(GamePath, FormattableString.Invariant($"{VERSION_FILE}.bak"));
+
+        if (!versionBackup.Exists)
+            return;
+
+        versionBackup.MoveTo(versionFile.FullName);
+        Logger.Log("Updater: Restored the installed version file after a failed update.");
     }
 
     /// <summary>
@@ -1425,7 +1451,21 @@ public static class Updater
 
                     if (incomingDirectoryInfo.Exists)
                     {
-                        versionFileTemp.MoveTo(SafePath.CombineFilePath(incomingDirectoryInfo.FullName, VERSION_FILE));
+                        FileInfo stagedVersionFile = SafePath.GetFile(incomingDirectoryInfo.FullName, VERSION_FILE);
+
+                        // 重试时暂存区可能残留上一轮失败留下的 version，先删除再移入，避免 MoveTo 抛 IOException。
+                        SafePath.DeleteFileIfExists(stagedVersionFile.FullName);
+                        versionFileTemp.MoveTo(stagedVersionFile.FullName);
+
+                        // 第二阶段启动前需要删除旧 version（legacy clientupdt.exe 的要求）。
+                        // 先备份；启动失败时由顶层 catch 恢复，保证已安装版本的记录不丢失。
+                        if (versionFile.Exists)
+                        {
+                            FileInfo versionBackup = SafePath.GetFile(GamePath, FormattableString.Invariant($"{VERSION_FILE}.bak"));
+
+                            SafePath.DeleteFileIfExists(versionBackup.FullName);
+                            versionFile.CopyTo(versionBackup.FullName, true);
+                        }
 
                         // make sure the existing version file do not exist, to make the legacy "clientupdt.exe" second stage updater happy
                         SafePath.DeleteFileIfExists(versionFile.FullName);
@@ -1469,7 +1509,10 @@ public static class Updater
                         if (!currentSecondStageUpdaterDirectory.Exists)
                             currentSecondStageUpdaterDirectory.Create();
 
-                        FileInfo secondStageUpdaterExecutable = SafePath.GetFile(currentSecondStageUpdaterDirectory.FullName, SECOND_STAGE_UPDATER);
+                        // 优先 NativeAOT 单文件 exe（目标机无需 .NET 运行时），缺失时回退到 .NET 版 dll。
+                        FileInfo secondStageUpdaterExe = SafePath.GetFile(currentSecondStageUpdaterDirectory.FullName, SECOND_STAGE_UPDATER_EXE);
+                        FileInfo secondStageUpdaterDll = SafePath.GetFile(currentSecondStageUpdaterDirectory.FullName, SECOND_STAGE_UPDATER_DLL);
+                        FileInfo secondStageUpdaterExecutable = secondStageUpdaterExe;
 
                         // update the new second stage updater before other files
                         DirectoryInfo incomingSecondStageUpdaterDirectory = SafePath.GetDirectory(incomingDirectoryInfo.FullName, "Resources", BINARIES_FOLDER, "Updater");
@@ -1478,7 +1521,7 @@ public static class Updater
                             Logger.Log("Updater: Checking & moving second-stage updater files.");
 
                             // copy SecondStageUpdater
-                            IEnumerable<FileInfo> updaterFiles = incomingSecondStageUpdaterDirectory.EnumerateFiles(Path.GetFileNameWithoutExtension(SECOND_STAGE_UPDATER) + ".*");
+                            IEnumerable<FileInfo> updaterFiles = incomingSecondStageUpdaterDirectory.EnumerateFiles(SECOND_STAGE_UPDATER_BASE_NAME + ".*");
 
                             foreach (FileInfo updaterFile in updaterFiles)
                             {
@@ -1491,47 +1534,61 @@ public static class Updater
                             }
 
                             // copy SecondStageUpdater dependencies
+                            // 仅 .NET 版 dll 有依赖；NativeAOT 单文件 exe 无依赖，且不能按托管程序集加载。
                             // warning: for unknown reasons, `System.Runtime.CompilerServices.Unsafe.dll` file is not listed here.
                             // Therefore, Polyfill (requiring this dll file) is excluded from the second-stage updater.
-                            AssemblyName[] assemblies = Assembly.LoadFrom(secondStageUpdaterExecutable.FullName).GetReferencedAssemblies();
-
-                            foreach (AssemblyName assembly in assemblies)
+                            if (!secondStageUpdaterExe.Exists && secondStageUpdaterDll.Exists)
                             {
-                                FileInfo incomingAssemblyFile = SafePath.GetFile(incomingSecondStageUpdaterDirectory.FullName, FormattableString.Invariant($"{assembly.Name}.dll"));
+                                AssemblyName[] assemblies = Assembly.LoadFrom(secondStageUpdaterDll.FullName).GetReferencedAssemblies();
 
-                                if (!incomingAssemblyFile.Exists)
+                                foreach (AssemblyName assembly in assemblies)
                                 {
-                                    Logger.Log("Updater: Missing assembly file required by second-stage updater: " + incomingAssemblyFile.Name + ".");
-                                    continue;
+                                    FileInfo incomingAssemblyFile = SafePath.GetFile(incomingSecondStageUpdaterDirectory.FullName, FormattableString.Invariant($"{assembly.Name}.dll"));
+
+                                    if (!incomingAssemblyFile.Exists)
+                                    {
+                                        Logger.Log("Updater: Missing assembly file required by second-stage updater: " + incomingAssemblyFile.Name + ".");
+                                        continue;
+                                    }
+
+                                    FileInfo currentAssemblyFile = SafePath.GetFile(currentSecondStageUpdaterDirectory.FullName, incomingAssemblyFile.Name);
+
+                                    Logger.Log("Updater: Moving second-stage updater file " + incomingAssemblyFile.Name + ".");
+
+                                    SafePath.DeleteFileIfExists(currentAssemblyFile.FullName);
+                                    incomingAssemblyFile.MoveTo(currentAssemblyFile.FullName);
                                 }
-
-                                FileInfo currentAssemblyFile = SafePath.GetFile(currentSecondStageUpdaterDirectory.FullName, incomingAssemblyFile.Name);
-
-                                Logger.Log("Updater: Moving second-stage updater file " + incomingAssemblyFile.Name + ".");
-
-                                SafePath.DeleteFileIfExists(currentAssemblyFile.FullName);
-                                incomingAssemblyFile.MoveTo(currentAssemblyFile.FullName);
                             }
                         }
                         #endregion
 
-                        Logger.Log("Updater: Launching second-stage updater executable " + secondStageUpdaterExecutable.FullName + ".");
+                        // 选择顺序：NativeAOT exe → .NET dll（dotnet 启动）；legacy clientupdt.dat 协议不兼容，仅识别不启动。
+                        bool runNativeWindowsExe;
 
-                        // fallback to the old "clientupdt.dat" file if the new second-stage updater does not exist
-                        bool runNativeWindowsExe = true;
-#if !NETFRAMEWORK
-                        runNativeWindowsExe = false;
-#endif
-
-                        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !secondStageUpdaterExecutable.Exists)
+                        if (secondStageUpdaterExe.Exists)
                         {
-                            Logger.Log("Updater: Missing second-stage updater executable " + secondStageUpdaterExecutable.FullName + ".");
-                            if (currentLegacySecondStageUpdaterExecutable.Exists)
+                            secondStageUpdaterExecutable = secondStageUpdaterExe;
+                            runNativeWindowsExe = true;
+                        }
+                        else if (secondStageUpdaterDll.Exists)
+                        {
+                            secondStageUpdaterExecutable = secondStageUpdaterDll;
+                            runNativeWindowsExe = false;
+                        }
+                        else
+                        {
+                            // legacy 的 clientupdt.dat 是旧 DTALauncherUpdater（参数为 <新文件名> <原文件名>），
+                            // 与当前 <调用方exe> "<安装根>" 协议不兼容：只记录，不启动，避免"看似在更新却什么都没做"。
+                            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && currentLegacySecondStageUpdaterExecutable.Exists)
                             {
-                                Logger.Log("Updater: Falling back to legacy second-stage updater executable " + currentLegacySecondStageUpdaterExecutable.FullName + ".");
-                                secondStageUpdaterExecutable = currentLegacySecondStageUpdaterExecutable;
-                                runNativeWindowsExe = true;
+                                Logger.Log("Updater: Detected legacy second-stage updater " + currentLegacySecondStageUpdaterExecutable.FullName +
+                                    " but it uses the incompatible legacy protocol; skipping it.");
                             }
+
+                            Logger.Log("Updater: Missing second-stage updater executable " + secondStageUpdaterExe.FullName + ".");
+                            throw new InvalidOperationException(
+                                "Second-stage updater is missing (" + secondStageUpdaterExe.Name + " / " + secondStageUpdaterDll.Name +
+                                "). Restore the updater component before retrying.");
                         }
 
                         ProcessStartInfo secondStageUpdaterStartInfo;
@@ -1556,11 +1613,23 @@ public static class Updater
                             };
                         }
 
-                        Logger.Log("Updater: Launching second-stage updater executable.");
+                        Logger.Log("Updater: Launching second-stage updater executable " + secondStageUpdaterExecutable.FullName + ".");
                         Logger.Log("Updater: FileName = " + secondStageUpdaterStartInfo.FileName);
                         Logger.Log("Updater: Arguments = " + secondStageUpdaterStartInfo.Arguments);
                         Logger.Log("Updater: UseShellExecute = " + secondStageUpdaterStartInfo.UseShellExecute);
-                        using var _ = Process.Start(secondStageUpdaterStartInfo);
+                        try
+                        {
+                            using var _ = Process.Start(secondStageUpdaterStartInfo);
+                        }
+                        catch (System.ComponentModel.Win32Exception exception)
+                        {
+                            throw new InvalidOperationException(
+                                "Failed to launch the second-stage updater (" + secondStageUpdaterStartInfo.FileName +
+                                "). Make sure the updater component is present and, for the .NET (dll) variant, that the .NET runtime is installed. Then retry the update.", exception);
+                        }
+
+                        // 第二阶段已接手，version 备份不再需要（保留会在安装根留下 version.bak 垃圾文件）。
+                        SafePath.DeleteFileIfExists(SafePath.GetFile(GamePath, FormattableString.Invariant($"{VERSION_FILE}.bak")).FullName);
 
                         Restart?.Invoke(null, EventArgs.Empty);
                     }
@@ -1582,6 +1651,7 @@ public static class Updater
         }
         catch (Exception exception)
         {
+            RestoreInstalledVersionFile();
             Logger.Log("Updater: An error occurred during the update. Message: " + exception.Message);
             VersionState = VersionState.UNKNOWN;
             DoOnUpdateFailed(exception);

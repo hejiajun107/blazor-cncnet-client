@@ -11,6 +11,8 @@
 # 产物（安装根）：
 #   <OutputDir>/publish\Launcher.exe     — NativeAOT 原生外壳启动器（留在根，无运行时依赖）
 #   <OutputDir>/publish\ClientApp\       — 客户端自包含整体（含我的 exe + 运行库 + DLL + wwwroot）
+#   <OutputDir>/publish\Resources\BinariesNET8\Updater\SecondStageUpdater.exe
+#                                        — NativeAOT 第二阶段更新器（无运行时依赖，替换文件后重启启动器）
 #   <OutputDir>/publish\launcher.ini     — （仅 -GameDir）布局配置 [Layout] GameDir=<GameDir>
 #   <OutputDir>/publish\<GameDir>\       — （仅 -GameDir）游戏内容目录
 #   <OutputDir>/_publish-report.txt      — 打包校验报告
@@ -92,6 +94,18 @@ if ($LASTEXITCODE -ne 0) { throw "Launcher 发布失败（exit=$LASTEXITCODE）"
 $launcherPdb = Join-Path $publish "Launcher.pdb"
 if (Test-Path $launcherPdb) { Remove-Item $launcherPdb -Force }
 
+# ── 3a) 发布 SecondStageUpdater（NativeAOT 单文件 → 安装根 Resources\BinariesNET8\Updater）──
+#    第二阶段更新器按原版协议放在 Resources 下（Resources 属安装根归属项，不随 GameDir 移动）。
+Write-Host "==> dotnet publish SecondStageUpdater (NativeAOT → Resources\BinariesNET8\Updater)"
+$updaterProj = Join-Path (Split-Path -Parent (Split-Path -Parent $csproj)) "CnCNetClient.SecondStageUpdater\CnCNetClient.SecondStageUpdater.csproj"
+if (-not (Test-Path $updaterProj)) { throw "找不到 SecondStageUpdater 工程：$updaterProj" }
+$updaterDir = Join-Path $publish "Resources\BinariesNET8\Updater"
+New-Item -ItemType Directory -Path $updaterDir -Force | Out-Null
+& dotnet publish $updaterProj -c $Configuration -r $Runtime -o $updaterDir -p:PublishAot=true --nologo
+if ($LASTEXITCODE -ne 0) { throw "SecondStageUpdater 发布失败（exit=$LASTEXITCODE）" }
+$updaterPdb = Join-Path $updaterDir "SecondStageUpdater.pdb"
+if (Test-Path $updaterPdb) { Remove-Item $updaterPdb -Force }
+
 # ── 2b) 许可证随附（GPLv3 §4/§5 + 上游 CnCNet 声明 + 第三方组件声明）──────
 #    放 ClientApp\（程序所在目录，与 exe 同级），保持安装根顶层仍只有 Launcher.exe。
 #    源文件在仓库根；兼容根在 $root 或其上级两种布局。
@@ -146,6 +160,7 @@ $wwwroot = Join-Path $clientApp "wwwroot"
 $report.Add("── 关键文件 ──")
 $required = @(
     (Join-Path $publish "Launcher.exe"),
+    (Join-Path $publish "Resources\BinariesNET8\Updater\SecondStageUpdater.exe"),
     (Join-Path $clientApp "BlazorCncnetClient.exe"),
     (Join-Path $wwwroot "index.html"),
     (Join-Path $wwwroot "css\app.css"),

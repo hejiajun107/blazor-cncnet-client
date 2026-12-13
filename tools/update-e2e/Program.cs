@@ -9,7 +9,8 @@
 //   update-e2e stage  -publish dist/publish -out dist/updatestage -version 1.0.0
 //   update-e2e stage  ... -archive                          # 追加 .lzma 归档
 //   update-e2e verify -stage dist/updatestage -scenario up-to-date
-//   update-e2e verify -stage dist/updatestage -scenario outdated
+//   verify -stage dist/updatestage -scenario outdated
+//   verify -stage dist/updatestage -scenario outdated -restart -updater <SecondStageUpdater.exe>   # 走完替换重启链路
 //   update-e2e serve  -stage dist/updatestage -port 8899
 
 using System.Net;
@@ -72,7 +73,7 @@ internal static class Program
         Console.WriteLine("update-e2e — M5.3 自更新发布链路演练工具");
         Console.WriteLine("用法：update-e2e <stage|verify|serve> [参数]");
         Console.WriteLine("  stage  -publish <dir> [-out <dir>] -version <v> [-updater-version <v>] [-manual-url <u>] [-archive]");
-        Console.WriteLine("  verify -stage <dir> [-game <dir>] [-port <n>] [-local-version <v>] -scenario <up-to-date|outdated>");
+        Console.WriteLine("  verify -stage <dir> [-game <dir>] [-port <n>] [-local-version <v>] [-content-dir <dir>] -scenario <up-to-date|outdated> [-restart [-updater <exe>] [-launcher <exe>]]");
         Console.WriteLine("  serve  -stage <dir> [-port <n>]");
     }
 
@@ -197,6 +198,10 @@ internal static class Program
         string scenario = Get(p, "scenario", "outdated").ToLowerInvariant();
         string localVersion = Get(p, "local-version", scenario == "outdated" ? "0.0.1" : "0");
 
+        // -restart：继续走完「启动 SecondStageUpdater → 触发 Restart → 进程退出」这一段，
+        // 覆盖原生 exe 优先的替换重启链路（替换/version/重启断言由调用方在进程退出后进行）。
+        bool restart = p.ContainsKey("restart");
+
         if (!Directory.Exists(stageDir))
         {
             Console.Error.WriteLine($"服务器目录不存在（先运行 stage）：{stageDir}");
@@ -207,6 +212,16 @@ internal static class Program
         {
             Console.Error.WriteLine($"错误：-scenario 仅支持 up-to-date / outdated。");
             return 2;
+        }
+
+        // -content-dir：模拟"自定义游戏目录"布局（安装根 != 游戏内容根）。
+        // 与客户端一致：Updater.Initialize 的 gamePath=安装根、contentPath=游戏内容根。
+        string? contentDir = Get(p, "content-dir", null);
+        if (!string.IsNullOrEmpty(contentDir))
+        {
+            contentDir = Path.GetFullPath(contentDir);
+            Directory.CreateDirectory(contentDir);
+            File.WriteAllText(Path.Combine(contentDir, "gamemd.exe"), "stub");
         }
 
         string serverVersion = ReadServerVersion(stageDir);
@@ -228,6 +243,37 @@ internal static class Program
             $"[Settings]\r\nIgnoreMasks=.txt,.rtf\r\n\r\n[DownloadMirrors]\r\n0=http://127.0.0.1:{port}/,Local E2E,Local\r\n",
             new UTF8Encoding(false));
 
+        // -restart 场景：铺好第二阶段更新器与"启动器"，让替换重启链路可完整执行
+        if (restart)
+        {
+            string updaterExe = Path.GetFullPath(Get(p, "updater",
+                DefaultDir("dist/publish/Resources/BinariesNET8/Updater/SecondStageUpdater.exe")));
+            if (!File.Exists(updaterExe))
+            {
+                Console.Error.WriteLine($"错误：找不到第二阶段更新器（先跑 tools/publish.ps1）：{updaterExe}");
+                return 1;
+            }
+
+            string launcher = Get(p, "launcher",
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "where.exe"));
+            if (!File.Exists(launcher))
+            {
+                Console.Error.WriteLine($"错误：找不到启动器样本：{launcher}");
+                return 1;
+            }
+
+            string updaterDir = Path.Combine(resourcesDir, "BinariesNET8", "Updater");
+            Directory.CreateDirectory(updaterDir);
+            File.Copy(updaterExe, Path.Combine(updaterDir, "SecondStageUpdater.exe"), true);
+
+            File.WriteAllText(Path.Combine(resourcesDir, "ClientDefinitions.ini"),
+                "[Settings]\r\nLauncherExe=Dummy.exe\r\n", new UTF8Encoding(false));
+            File.Copy(launcher, Path.Combine(gameDir, "Dummy.exe"), true);
+
+            Console.WriteLine($"第二阶段更新器：{updaterExe}");
+            Console.WriteLine($"启动器样本　　：{launcher} → Dummy.exe");
+        }
+
         // 日志
         Logger.Initialize(gameDir, "e2e.log");
         Logger.WriteToConsole = true;
@@ -238,7 +284,7 @@ internal static class Program
         Console.WriteLine($"本地镜像：http://127.0.0.1:{port}/  (伺服 {stageDir})");
 
         // 驱动 Updater（与原版一致：先 Initialize 再检查本地版本再 CheckForUpdates）
-        Updater.Initialize(gameDir, resourcesDir, "ClientSettings.ini", "Test", "BlazorCncnetClient.exe");
+        Updater.Initialize(gameDir, resourcesDir, "ClientSettings.ini", "Test", "BlazorCncnetClient.exe", contentDir);
         Updater.CheckLocalFileVersions();
 
         if (!Updater.GameVersion.Equals(localVersion, StringComparison.Ordinal))
@@ -273,6 +319,28 @@ internal static class Program
         }
 
         Console.WriteLine($"发现更新：{Updater.UpdateSizeInKb} KB，开始下载…");
+
+        if (restart)
+        {
+            // 完整链路：下载 → 启动 SecondStageUpdater → 触发 Restart → 模拟客户端退出。
+            var restartSignal = new ManualResetEventSlim(false);
+            Updater.Restart += (_, _) => restartSignal.Set();
+
+            Updater.StartUpdate();
+            if (!restartSignal.Wait(TimeSpan.FromSeconds(120)))
+            {
+                Console.Error.WriteLine("FAIL：等待 SecondStageUpdater 启动超时（未收到 Restart 事件）");
+                return 1;
+            }
+
+            Console.WriteLine("PASS：已启动 SecondStageUpdater 并触发 Restart，模拟客户端退出（Environment.Exit(0)）。");
+            Console.WriteLine($"说明：替换结果断言 → version 应变为 {serverVersion}，Updater/ 内容应落到安装根。");
+            Console.Out.Flush();
+
+            // 与原版客户端一致：Restart 表示"换人做"，本进程立即退出，让第二阶段接手。
+            Environment.Exit(0);
+            return 0;
+        }
 
         // ── 下载闭环：逐文件下载到 Updater/ 目录并做标识符校验 ──
         int completed = 0;
