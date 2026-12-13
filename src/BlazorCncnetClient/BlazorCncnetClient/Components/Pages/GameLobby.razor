@@ -641,21 +641,11 @@ else
                 </div>
                 <div class="cfg-row">
                     <label>@T("Lobby.MaxPlayers", "Max players")</label>
-                    <select class="gl-select" value="@Room.MaxPlayers" @onchange="OnMaxPlayersChange">
-                        @for (int p = 2; p <= 8; p++)
-                        {
-                            <option value="@p">@F("Lobby.NPlayers", "{0} players", p)</option>
-                        }
-                    </select>
+                    <TextSelect Value="@Room.MaxPlayers.ToString()" Items="MaxPlayerItems" ValueChanged="OnMaxPlayersSelect" />
                 </div>
                 <div class="cfg-row">
                     <label>@T("GameLobby.SkillLevel", "Skill level")</label>
-                    <select class="gl-select" value="@Room.SkillLevel" @onchange="OnSkillChange">
-                        @for (int s = 0; s < SkillLevels.Length; s++)
-                        {
-                            <option value="@s">@SkillLevels[s]</option>
-                        }
-                    </select>
+                    <TextSelect Value="@Room.SkillLevel.ToString()" Items="SkillLevelItems" ValueChanged="OnSkillSelect" />
                 </div>
                 <div class="cfg-row">
                     <label>@T("Lobby.RoomPassword", "Room password")</label>
@@ -806,10 +796,22 @@ else
 
     private string LocalGameName => Room.LocalGame?.UIName ?? "—";
 
-    private string SkillLevelName =>
-        Room.SkillLevel >= 0 && Room.SkillLevel < SkillLevels.Length
-            ? SkillLevels[Room.SkillLevel]
+    /// <summary>最大人数下拉项（2–8 人）。</summary>
+    private IReadOnlyList<TextSelectItem> MaxPlayerItems =>
+        Enumerable.Range(2, 7)
+            .Select(p => new TextSelectItem(p.ToString(), F("Lobby.NPlayers", "{0} players", p)))
+            .ToList();
+
+    /// <summary>技能下拉项：按索引本地化，未配置翻译时回退 ClientDefinitions.ini 原文。</summary>
+    private IReadOnlyList<TextSelectItem> SkillLevelItems =>
+        _skillLevels.Select((_, i) => new TextSelectItem(i.ToString(), SkillLevelLabel(i))).ToList();
+
+    private string SkillLevelLabel(int index) =>
+        index >= 0 && index < SkillLevels.Length
+            ? T($"GameLobby.SkillLevel.{index}", SkillLevels[index])
             : SkillLevels.FirstOrDefault() ?? "—";
+
+    private string SkillLevelName => SkillLevelLabel(Room.SkillLevel);
 
     // ── 地图下载（P1：加入者缺图提示条） ──
 
@@ -1231,15 +1233,15 @@ else
     private void CommitRoomName() =>
         Room.ChangeRoomSettings(_roomNameDraft, Room.MaxPlayers, Room.SkillLevel);
 
-    private void OnMaxPlayersChange(ChangeEventArgs e)
+    private void OnMaxPlayersSelect(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int mp))
+        if (int.TryParse(value, out int mp))
             Room.ChangeRoomSettings(_roomNameDraft.Length == 0 ? Room.RoomName : _roomNameDraft, mp, Room.SkillLevel);
     }
 
-    private void OnSkillChange(ChangeEventArgs e)
+    private void OnSkillSelect(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int sl))
+        if (int.TryParse(value, out int sl))
             Room.ChangeRoomSettings(_roomNameDraft.Length == 0 ? Room.RoomName : _roomNameDraft, Room.MaxPlayers, sl);
     }
 

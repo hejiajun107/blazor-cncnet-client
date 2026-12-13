@@ -842,6 +842,18 @@
   <data name="Client:UI:GameLobby.SkillLevel" xml:space="preserve">
     <value>技能</value>
   </data>
+  <data name="Client:UI:GameLobby.SkillLevel.0" xml:space="preserve">
+    <value>不限</value>
+  </data>
+  <data name="Client:UI:GameLobby.SkillLevel.1" xml:space="preserve">
+    <value>新手</value>
+  </data>
+  <data name="Client:UI:GameLobby.SkillLevel.2" xml:space="preserve">
+    <value>中级</value>
+  </data>
+  <data name="Client:UI:GameLobby.SkillLevel.3" xml:space="preserve">
+    <value>高手</value>
+  </data>
   <data name="Client:UI:GameLobby.MissingMapTitle" xml:space="preserve">
     <value>主机选择了本机未安装的地图</value>
   </data>
