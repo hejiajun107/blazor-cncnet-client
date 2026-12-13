@@ -50,21 +50,18 @@ namespace CnCNetClient.Online
         private readonly CnCNetManager connectionManager;
         /// <summary>插件扩展口：非空时优先使用其返回的隧道列表。</summary>
         private readonly ITunnelListProvider tunnelListProvider;
-        private readonly PeriodicTimer timer;
-        private readonly CancellationTokenSource cts = new();
+        private readonly object loopLock = new();
+        private PeriodicTimer timer;
+        private bool disposed;
         private readonly Stopwatch refreshTimer = Stopwatch.StartNew();
         private TimeSpan? lastTunnelRefreshTimestamp;
         private uint skipCount = 0;
-        private bool started = false;
 
         public TunnelHandler(IDispatcher dispatcher, CnCNetManager connectionManager, ITunnelListProvider tunnelListProvider = null)
         {
             this.dispatcher = dispatcher;
             this.connectionManager = connectionManager;
             this.tunnelListProvider = tunnelListProvider;
-
-            // Drive the update loop at the refresh interval (replaces GameComponent.Update + GameTime).
-            timer = new PeriodicTimer(tunnelRefreshInterval);
 
             connectionManager.Connected += ConnectionManager_Connected;
             connectionManager.Disconnected += ConnectionManager_Disconnected;
@@ -98,15 +95,22 @@ namespace CnCNetClient.Online
         // Replaces the GameComponent.Enabled toggle. Start/stop drive the periodic loop.
         public void Start()
         {
-            if (started) return;
-            started = true;
-            _ = RunUpdateLoopAsync();
+            lock (loopLock)
+            {
+                if (disposed || timer != null) return;
+                timer = new PeriodicTimer(tunnelRefreshInterval);
+                _ = RunUpdateLoopAsync(timer);
+            }
         }
 
         public void Stop()
         {
-            started = false;
-            cts.Cancel();
+            lock (loopLock)
+            {
+                // Dispose 唤醒等待者并返回 false，重连时使用独立的新计时器。
+                timer?.Dispose();
+                timer = null;
+            }
         }
 
         private void ConnectionManager_Connected(object sender, EventArgs e) => Start();
@@ -115,19 +119,15 @@ namespace CnCNetClient.Online
 
         private void ConnectionManager_Disconnected(object sender, EventArgs e) => Stop();
 
-        private async Task RunUpdateLoopAsync()
+        private async Task RunUpdateLoopAsync(PeriodicTimer current)
         {
-            try
+            while (await current.WaitForNextTickAsync().ConfigureAwait(false))
             {
-                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                lock (loopLock)
                 {
-                    if (!started) return;
+                    if (disposed || timer != current) return;
                     UpdateTick();
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                // graceful shutdown
             }
         }
 
@@ -415,9 +415,15 @@ namespace CnCNetClient.Online
 
         public void Dispose()
         {
+            lock (loopLock)
+            {
+                if (disposed) return;
+                disposed = true;
+            }
+            connectionManager.Connected -= ConnectionManager_Connected;
+            connectionManager.Disconnected -= ConnectionManager_Disconnected;
+            connectionManager.ConnectionLost -= ConnectionManager_ConnectionLost;
             Stop();
-            timer?.Dispose();
-            cts?.Dispose();
         }
     }
 }
