@@ -41,22 +41,22 @@
     <value>隐私</value>
   </data>
   <data name="Client:UI:Settings.Section.Display" xml:space="preserve">
-    <value>显示 DISPLAY</value>
+    <value>显示</value>
   </data>
   <data name="Client:UI:Settings.Section.Audio" xml:space="preserve">
-    <value>音频 AUDIO</value>
+    <value>音频</value>
   </data>
   <data name="Client:UI:Settings.Section.Game" xml:space="preserve">
-    <value>游戏 GAME</value>
+    <value>游戏</value>
   </data>
   <data name="Client:UI:Settings.Section.Network" xml:space="preserve">
-    <value>网络 NETWORK</value>
+    <value>网络</value>
   </data>
   <data name="Client:UI:Settings.Section.Update" xml:space="preserve">
-    <value>更新 UPDATE</value>
+    <value>更新</value>
   </data>
   <data name="Client:UI:Settings.Section.Privacy" xml:space="preserve">
-    <value>隐私 PRIVACY</value>
+    <value>隐私</value>
   </data>
   <!-- 启动期资源定位失败提示（中文翻译，不在代码里硬编码） -->
   <data name="Client:UI:Startup.ResourcesDirectoryNotFound" xml:space="preserve">
@@ -1076,6 +1076,45 @@
   <data name="Client:UI:Settings.LanguageHint" xml:space="preserve">
     <value>界面和游戏文本</value>
   </data>
+  <data name="Client:UI:Settings.LanguageName.en" xml:space="preserve">
+    <value>英语</value>
+  </data>
+  <data name="Client:UI:Settings.ThemeName.Default" xml:space="preserve">
+    <value>默认主题</value>
+  </data>
+  <data name="Client:UI:Settings.ThemeHint.Default" xml:space="preserve">
+    <value>经典客户端风格</value>
+  </data>
+  <data name="Client:UI:Settings.ThemeHint.wasteland" xml:space="preserve">
+    <value>工业终端</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.YR" xml:space="preserve">
+    <value>尤里的复仇</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.CNCR" xml:space="preserve">
+    <value>命令与征服：重装上阵</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.DTA" xml:space="preserve">
+    <value>泰伯利亚时代的开端</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.MO" xml:space="preserve">
+    <value>心灵终结</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.RA" xml:space="preserve">
+    <value>红色警戒</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.RE" xml:space="preserve">
+    <value>东方崛起</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.TS" xml:space="preserve">
+    <value>泰伯利亚之日</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.TI" xml:space="preserve">
+    <value>扭曲风暴</value>
+  </data>
+  <data name="Client:UI:Settings.FollowedGame.RR" xml:space="preserve">
+    <value>红色复活</value>
+  </data>
   <data name="Client:UI:Settings.Theme" xml:space="preserve">
     <value>界面主题</value>
   </data>
@@ -1272,7 +1311,7 @@
     <value>Steam 集成</value>
   </data>
   <data name="Client:UI:Settings.AutoConnectHint" xml:space="preserve">
-    <value>需同时勾选「记住我」与「离开大厅保持连接」</value>
+    <value>需同时勾选「记住我」与「离开大厅后保持连接」</value>
   </data>
   <data name="Client:UI:Settings.ShowJoinQuit" xml:space="preserve">
     <value>显示玩家加入 / 退出消息</value>
