@@ -2068,6 +2068,12 @@ Continue launching this mission?
   <data name="Client:UI:Room.PlayerKicked" xml:space="preserve">
     <value>{0} has been kicked from the room.</value>
   </data>
+  <data name="Client:UI:Room.HostAbandoned" xml:space="preserve">
+    <value>The game host abandoned the game.</value>
+  </data>
+  <data name="Client:UI:Room.YouWereKicked" xml:space="preserve">
+    <value>You were kicked from the game!</value>
+  </data>
   <data name="Client:UI:Room.PlayerBanned" xml:space="preserve">
     <value>{0} has been banned.</value>
   </data>

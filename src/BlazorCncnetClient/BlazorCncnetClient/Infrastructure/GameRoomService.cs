@@ -93,6 +93,11 @@ namespace BlazorCncnetClient.Infrastructure
 
         private readonly Dictionary<string, RoomPlayerState> _players = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// 玩家加入顺序（对齐原版 <c>Players</c> 的 List 语义）：有人离开后其余玩家槽位不重排。
+        /// </summary>
+        private readonly List<string> _playerOrder = new();
+
         /// <summary>房主添加的 AI 玩家（原版 AIPlayers；随 PO 广播同步给加入者，无需占用 IRC 频道成员）。</summary>
         private readonly List<PlayerInfo> _aiPlayers = new();
 
@@ -131,7 +136,30 @@ namespace BlazorCncnetClient.Infrastructure
         public GameModeMap? SelectedMap { get; private set; }
         public string HostName { get; private set; } = string.Empty;
         public Channel? GameChannel => _gameChannel;
-        public IReadOnlyCollection<RoomPlayerState> Players => _players.Values;
+        public IReadOnlyCollection<RoomPlayerState> Players =>
+            _playerOrder.Select(name => _players[name]).ToArray();
+
+        /// <summary>写入/更新玩家并按加入顺序登记（顺序驱动 UI 槽位，必须与 <see cref="_players"/> 同步维护）。</summary>
+        private void SetPlayer(string name, RoomPlayerState state)
+        {
+            if (!_players.ContainsKey(name))
+                _playerOrder.Add(name);
+            _players[name] = state;
+        }
+
+        /// <summary>移除玩家并同步顺序表。</summary>
+        private void RemovePlayerTracked(string name)
+        {
+            if (_players.Remove(name))
+                _playerOrder.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>清空玩家表与顺序表。</summary>
+        private void ClearPlayers()
+        {
+            ClearPlayers();
+            _playerOrder.Clear();
+        }
 
         /// <summary>房主添加的 AI 玩家（加入者经 PO 消息同步，Ready 恒 true，不参与就绪判定）。</summary>
         public IReadOnlyList<PlayerInfo> AIPlayers => _aiPlayers;
@@ -387,7 +415,7 @@ namespace BlazorCncnetClient.Infrastructure
             Locked = false;
             SelectedMap = null;
             RandomSeed = _random.Next(); // 本局随机种子：建房时生成一次，GO 广播沿用（避免选项变更导致种子漂移）
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -449,7 +477,7 @@ namespace BlazorCncnetClient.Infrastructure
             SkillLevel = 0;
             Locked = game.Locked;
             SelectedMap = null;
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -502,7 +530,7 @@ namespace BlazorCncnetClient.Infrastructure
             SelectedMap = null;
             HostName = string.Empty;
             _password = string.Empty;
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -1277,7 +1305,7 @@ namespace BlazorCncnetClient.Infrastructure
                             tunnel.Name, playerCount, playerPorts.Count));
 
                 int index = 0;
-                foreach (var p in _players.Values)
+                foreach (var p in Players)
                 {
                     p.Port = playerPorts[index];
                     index++;
@@ -1292,7 +1320,7 @@ namespace BlazorCncnetClient.Infrastructure
             UniqueGameId = _random.Next();
             string address = playerCount > 1 ? TunnelAddress : "0.0.0.0";
             StringBuilder sb = new StringBuilder("START ").Append(UniqueGameId);
-            foreach (var p in _players.Values)
+            foreach (var p in Players)
             {
                 sb.Append(';').Append(p.Name).Append(';').Append(address).Append(':').Append(p.Port);
             }
@@ -1532,7 +1560,7 @@ namespace BlazorCncnetClient.Infrastructure
             if (!IsHost || _gameChannel is null)
                 return;
             StringBuilder sb = new StringBuilder("PO ");
-            foreach (var p in _players.Values)
+            foreach (var p in Players)
             {
                 sb.Append(p.Name).Append(';');
                 byte[] packed = { (byte)p.Team, (byte)p.Start, (byte)p.Color, (byte)p.Side };
@@ -1559,8 +1587,8 @@ namespace BlazorCncnetClient.Infrastructure
             _wired = true;
             channel.UserAdded += OnChannelUserAdded;
             channel.UserLeft += OnChannelUserLeft;
-            channel.UserKicked += OnChannelUserLeft;
-            channel.UserQuitIRC += OnChannelUserLeft;
+            channel.UserKicked += OnChannelUserKicked;
+            channel.UserQuitIRC += OnChannelUserQuitIRC;
             channel.UserListReceived += OnChannelUserListReceived;
             channel.MessageAdded += OnChannelMessageAdded;
             channel.CTCPReceived += OnChannelCTCPReceived;
@@ -1577,8 +1605,8 @@ namespace BlazorCncnetClient.Infrastructure
             _wired = false;
             channel.UserAdded -= OnChannelUserAdded;
             channel.UserLeft -= OnChannelUserLeft;
-            channel.UserKicked -= OnChannelUserLeft;
-            channel.UserQuitIRC -= OnChannelUserLeft;
+            channel.UserKicked -= OnChannelUserKicked;
+            channel.UserQuitIRC -= OnChannelUserQuitIRC;
             channel.UserListReceived -= OnChannelUserListReceived;
             channel.MessageAdded -= OnChannelMessageAdded;
             channel.CTCPReceived -= OnChannelCTCPReceived;
@@ -1595,7 +1623,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel.Users.DoForAllUsers(u =>
             {
                 if (!_players.ContainsKey(u.IRCUser.Name))
-                    _players[u.IRCUser.Name] = new RoomPlayerState { Name = u.IRCUser.Name };
+                    SetPlayer(u.IRCUser.Name, new RoomPlayerState { Name = u.IRCUser.Name });
             });
             NotifyChanged();
         }
@@ -1608,7 +1636,7 @@ namespace BlazorCncnetClient.Infrastructure
                 if (IsJoined)
                     return;
                 IsJoined = true;
-                _players[name] = new RoomPlayerState { Name = name, IsHost = IsHost };
+                SetPlayer(name, new RoomPlayerState { Name = name, IsHost = IsHost });
                 if (IsHost)
                 {
                     // 房主默认就绪；设置频道模式 +klnNs 与协议版本 TOPIC，启动周期广播
@@ -1631,7 +1659,7 @@ namespace BlazorCncnetClient.Infrastructure
             else
             {
                 if (!_players.ContainsKey(name))
-                    _players[name] = new RoomPlayerState { Name = name };
+                    SetPlayer(name, new RoomPlayerState { Name = name });
 
                 // 总槽位超限时移除末尾 AI（原版 Channel_UserAdded 语义：AI 槽位让位给真人）
                 if (TotalSlots > MaxTotalSlots && _aiPlayers.Count > 0)
@@ -1653,19 +1681,72 @@ namespace BlazorCncnetClient.Infrastructure
             NotifyChanged();
         }
 
-        private void OnChannelUserLeft(object? sender, UserNameEventArgs e)
+        /// <summary>玩家主动退房（PART）。</summary>
+        private void OnChannelUserLeft(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: false);
+
+        /// <summary>玩家断开 CnCNet（QUIT），按退房处理。</summary>
+        private void OnChannelUserQuitIRC(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: false);
+
+        /// <summary>玩家被踢（KICK）：自己被踢要提示并退出，踢别人要清空就绪状态。</summary>
+        private void OnChannelUserKicked(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: true);
+
+        /// <summary>
+        /// 玩家离开房间的统一处理（对齐原版 <c>CnCNetGameLobby.Channel_UserLeft / Channel_UserQuitIRC / Channel_UserKicked</c>）：
+        /// 房主离开时提示并自动退回大厅；自己被踢时提示并退出房间。
+        /// </summary>
+        private void HandlePlayerGone(string userName, bool kicked)
         {
-            _players.Remove(e.UserName);
+            bool isSelf = string.Equals(userName, ProgramConstants.PLAYERNAME, StringComparison.OrdinalIgnoreCase);
+
+            if (kicked && isSelf)
+            {
+                _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Red,
+                    UiText.T("Room.YouWereKicked", "You were kicked from the game!")));
+                LeaveGame();
+                return;
+            }
+
+            bool hostLeft = !string.IsNullOrEmpty(HostName)
+                && string.Equals(userName, HostName, StringComparison.OrdinalIgnoreCase);
+
+            RemovePlayerTracked(userName);
+
             // 原版 CnCNetGameLobby：其他玩家离开房间时播放 leavegame
-            if (!string.Equals(e.UserName, ProgramConstants.PLAYERNAME, StringComparison.OrdinalIgnoreCase))
+            if (!isSelf)
                 UiSoundRequested?.Invoke(UiSoundService.LeaveGame);
+
+            // 原版 Channel_UserKicked：踢人后清空其他人的就绪状态
+            if (kicked)
+                ClearReadyStatuses();
+
             if (IsHost && IsJoined && Locked)
             {
                 // 有人离开后自动解锁（原版 RemovePlayer 语义）
                 Locked = false;
                 BroadcastGame();
             }
+
+            if (hostLeft)
+            {
+                _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Red,
+                    UiText.T("Room.HostAbandoned", "The game host abandoned the game.")));
+                LeaveGame();
+                return;
+            }
+
             NotifyChanged();
+        }
+
+        /// <summary>清空就绪状态（原版 GameLobbyBase.ClearReadyStatuses：房主保持就绪，其余人需重新准备）。</summary>
+        private void ClearReadyStatuses()
+        {
+            foreach (var player in _players.Values)
+            {
+                if (player.IsHost)
+                    continue;
+
+                player.Ready = false;
+            }
         }
 
         private void OnChannelMessageAdded(object? sender, IRCMessageEventArgs e)
@@ -1784,7 +1865,7 @@ namespace BlazorCncnetClient.Infrastructure
             if (IsHost || sender != HostName)
                 return;
 
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             string[] parts = args.Split(';', StringSplitOptions.RemoveEmptyEntries);
             Span<byte> bytes = stackalloc byte[4];
@@ -1835,14 +1916,14 @@ namespace BlazorCncnetClient.Infrastructure
                     Side = Math.Clamp((int)bytes[3], 0, SpectatorSideIndex),
                     Ready = ready > 0
                 };
-                _players[name] = state;
+                SetPlayer(name, state);
                 i += 3;
             }
 
             // 保证自己始终在列表里
             if (!_players.ContainsKey(ProgramConstants.PLAYERNAME))
             {
-                _players[ProgramConstants.PLAYERNAME] = new RoomPlayerState { Name = ProgramConstants.PLAYERNAME };
+                SetPlayer(ProgramConstants.PLAYERNAME, new RoomPlayerState { Name = ProgramConstants.PLAYERNAME });
                 ChangeOwnOptions(0, 0, 0, 0);
             }
             NotifyChanged();

@@ -2072,6 +2072,12 @@
   <data name="Client:UI:Room.PlayerKicked" xml:space="preserve">
     <value>{0} 已被移出房间。</value>
   </data>
+  <data name="Client:UI:Room.HostAbandoned" xml:space="preserve">
+    <value>房主已离开游戏，房间无法继续。</value>
+  </data>
+  <data name="Client:UI:Room.YouWereKicked" xml:space="preserve">
+    <value>你已被房主移出游戏！</value>
+  </data>
   <data name="Client:UI:Room.PlayerBanned" xml:space="preserve">
     <value>{0} 已被封禁。</value>
   </data>
