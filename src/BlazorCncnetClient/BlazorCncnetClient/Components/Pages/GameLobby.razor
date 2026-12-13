@@ -176,6 +176,7 @@ else
                                                 Value="slotPlayer.Color" ValueChanged="SetColor" Items="ColorItems" />
                                     <select class="gl-select gl-start" disabled="@(!isSelf || isSpectator || Room.StartLocationSelectionDisabled)"
                                             value="@slotPlayer.Start" @onchange="OnStartChange">
+                                        <option value="0">???</option>
                                         @for (int st = 1; st <= Room.MaxPlayers; st++)
                                         {
                                             <option value="@st">@st</option>
@@ -201,7 +202,7 @@ else
                                             value="@aiPlayer.StartingLocation" @onchange="(e) => OnAIStartChange(aiPlayer, e)">
                                         @for (int st = 0; st <= GameRoomService.MaxTotalSlots; st++)
                                         {
-                                            <option value="@st">@(st == 0 ? T("Skirmish.Random", "Random") : st.ToString())</option>
+                                            <option value="@st">@(st == 0 ? "???" : st.ToString())</option>
                                         }
                                     </select>
                                     <select class="gl-select" disabled="@(!Room.IsHost)" value="@aiPlayer.TeamId"

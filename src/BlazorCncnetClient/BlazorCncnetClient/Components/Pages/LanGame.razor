@@ -109,6 +109,7 @@ else
                                     <IconSelect CssClass="gl-select color-select" Disabled="@(!isSelf)" ShowLabelOnButton="false"
                                                 Value="slotPlayer.ColorId" ValueChanged="SetColor" Items="ColorItems" />
                                     <select class="gl-select gl-start" disabled="@(!isSelf)" value="@slotPlayer.StartingLocation" @onchange="OnStartChange">
+                                        <option value="0">???</option>
                                         @for (int st = 1; st <= Room.MaxPlayers; st++)
                                         {
                                             <option value="@st">@st</option>

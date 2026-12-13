@@ -155,7 +155,7 @@ else
                         </div>
                         <IconSelect CssClass="gl-select color-select" Value="HumanColorId" ValueChanged="OnHumanColorChanged" Items="ColorItems" />
                         <select class="gl-select gl-start" disabled="@(Svc.ForceRandomStarts || Svc.IsHumanSpectator)" value="@HumanStartLocation" @onchange="OnHumanStartChange">
-                            <option value="0">@T("Skirmish.Random", "Random")</option>
+                            <option value="0">???</option>
                             @foreach (var st in StartLocationOptions)
                             {
                                 <option value="@st">@st</option>
@@ -216,7 +216,7 @@ else
                             <select class="gl-select gl-start" disabled="@(ai is null || Svc.ForceRandomStarts)" value="@(ai?.StartingLocation ?? 0)" @onchange="(e) => { if (ai is not null) OnAIStartChange(ai, e); }">
                                 @if (ai is not null && !Svc.ForceRandomStarts)
                                 {
-                                    <option value="0">@T("Skirmish.Random", "Random")</option>
+                                    <option value="0">???</option>
                                     @foreach (var st in StartLocationOptions)
                                     {
                                         <option value="@st">@st</option>
@@ -225,7 +225,7 @@ else
                                 else
                                 {
                                     @* 空槽/强制随机时下拉禁用：只留一个占位项，省掉每行 8 个 option 节点 *@
-                                    <option value="0">@T("Skirmish.Random", "Random")</option>
+                                    <option value="0">???</option>
                                 }
                             </select>
                             <select class="gl-select" disabled="@(ai is null || !Svc.TeamsEnabled || Svc.UseTeamStartMappings)" value="@(ai?.TeamId ?? 0)" @onchange="(e) => { if (ai is not null) OnAITeamChange(ai, e); }">

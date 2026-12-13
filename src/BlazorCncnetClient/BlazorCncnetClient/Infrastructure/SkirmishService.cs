@@ -219,7 +219,8 @@ namespace BlazorCncnetClient.Infrastructure
             else if (HumanPlayer is not null)
             {
                 var allowed = GetSortedAllowedStartingLocations();
-                HumanPlayer.StartingLocation = allowed.Count > 0 ? allowed[0] : 1;
+                // 观战者不占用出生点（保持 0 = “???”）
+                HumanPlayer.StartingLocation = IsHumanSpectator ? 0 : allowed.Count > 0 ? allowed[0] : 1;
             }
 
             // 原版 ChangeMap（GameLobbyBase）：非 coop 且 ForceNoTeams 地图 → 全员 TeamId=0（无队伍）
@@ -413,7 +414,8 @@ namespace BlazorCncnetClient.Infrastructure
                 return;
             HumanPlayer.SideId = side;
             HumanPlayer.ColorId = color;
-            HumanPlayer.StartingLocation = start;
+            // 观战者不占用出生点（同原版 CopyPlayerDataFromUI：SideId == 观战索引 → StartingLocation = 0）
+            HumanPlayer.StartingLocation = side == SpectatorSideIndex ? 0 : start;
             NotifyChanged();
         }
 
@@ -818,6 +820,10 @@ namespace BlazorCncnetClient.Infrastructure
             {
                 pInfo.StartingLocation = 0;
             }
+
+            // 兼容旧存档：观战者不应占用出生点
+            if (!isAIPlayer && pInfo.SideId == SideCount)
+                pInfo.StartingLocation = 0;
         }
 
         /// <summary>按地图/模式允许的出生点（升序）生成当前可用的完整出生点列表。</summary>

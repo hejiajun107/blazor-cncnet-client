@@ -80,6 +80,9 @@ public static class SpawnIniGenerator
 
         for (int i = 0; i < players.Count; i++)
         {
+            // 观战者不占用出生点（同原版 WriteSpawnIni：IsSpectator 的玩家不从空闲列表移除）
+            if (players[i].SideId == sideCount)
+                continue;
             if (players[i].StartingLocation > 0)
                 freeStartingLocations.Remove(players[i].StartingLocation - 1);
         }
