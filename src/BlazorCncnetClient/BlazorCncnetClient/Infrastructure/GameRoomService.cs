@@ -157,7 +157,7 @@ namespace BlazorCncnetClient.Infrastructure
         /// <summary>清空玩家表与顺序表。</summary>
         private void ClearPlayers()
         {
-            ClearPlayers();
+            _players.Clear();
             _playerOrder.Clear();
         }
 
