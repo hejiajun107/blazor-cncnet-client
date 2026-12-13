@@ -745,7 +745,6 @@
         Bool("notifyOnUserListChange", v => SettingsSvc.Ini.NotifyOnUserListChange.Value = v);
         Bool("pingCustomTunnels", v => SettingsSvc.Ini.PingUnofficialCnCNetTunnels.Value = v);
         Bool("mapSharing", v => SettingsSvc.Ini.EnableMapSharing.Value = v);
-        Bool("tunnelList", v => SettingsSvc.Ini.AlwaysDisplayTunnelList.Value = v);
 
         // 跟随的游戏（原版 CnCNetOptionsPanel.Save）：写设置 INI 的 [Channels] <INTERNALNAME>。
         foreach (var game in FollowableGames)
@@ -1215,16 +1214,6 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.mapSharing" />
-        <div class="set-row" data-setting="MultiPlayer:AlwaysDisplayTunnelList">
-            <div class="set-info"><span class="set-name">@Ui("Settings.AlwaysShowTunnelList", "Always show tunnel list")</span></div>
-            <div class="set-ctl">
-                <label class="set-toggle">
-                    <input type="checkbox" checked="@(GetBool("tunnelList", SettingsSvc.Ini.AlwaysDisplayTunnelList.Value))"
-                           @onchange="@(e => SetDraftBool("tunnelList", e))" />
-                    <span class="tk"></span>
-                </label>
-            </div>
-        </div>
         <PluginSlot Key="settings.option.tunnelList" />
         @* 跟随的游戏（原版 CnCNet 面板底部「Show game rooms from the following games」）：
            决定连接时加入哪些游戏的聊天/房间广播频道，大厅频道下拉随此选择变化。 *@

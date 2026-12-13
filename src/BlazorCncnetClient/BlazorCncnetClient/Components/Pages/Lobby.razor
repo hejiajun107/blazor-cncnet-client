@@ -420,36 +420,27 @@
                     <input maxlength="32" placeholder="@T("Lobby.PublicRoomHint", "Leave empty for a public room")" value="@_createPassword" @oninput="OnCreatePasswordInput" />
                 </label>
             </div>
-            <button type="button" class="cr-adv-toggle" @onclick="ToggleCreateAdvanced">
-                <span class="cr-adv-caret">@(_createAdvancedOpen ? "▾" : "▸")</span>
-                @T("Lobby.AdvancedOptions", "Advanced options")
-            </button>
-            @if (_createAdvancedOpen)
-            {
-                <div class="cr-adv">
-                    <div class="cr-adv-h">@T("Lobby.TunnelServer", "Tunnel server")</div>
-                    <div class="tunnel-list cr-adv-tunnels">
-                        <button type="button" class="tunnel-item @(_createTunnel is null ? "sel" : "")"
-                                @onclick="() => SelectCreateTunnel(null)">
-                            <span class="t-name">@T("Lobby.TunnelAuto", "Automatic (best ping / load)")</span>
-                        </button>
-                        @foreach (var t in TunnelSvc.Tunnels)
-                        {
-                            <button type="button" class="tunnel-item @(IsCreateTunnel(t) ? "sel" : "")"
-                                    @onclick="() => SelectCreateTunnel(t)">
-                                <span class="t-flag">@t.CountryCode</span>
-                                <span class="t-name">@(t.Official ? "◈ " : t.Recommended ? "◇ " : "")@t.Name</span>
-                                <span class="t-meta">@t.Clients/@t.MaxClients</span>
-                                <span class="t-ping">@(t.PingInMs > -1 ? t.PingInMs + "ms" : "—")</span>
-                            </button>
-                        }
-                        @if (TunnelSvc.Tunnels.Count == 0)
-                        {
-                            <div class="tunnel-empty">@T("GameLobby.TunnelLoading", "Loading tunnel list, please wait…")</div>
-                        }
-                    </div>
-                </div>
-            }
+            <div class="cr-tunnel-head">@T("Lobby.TunnelServer", "Tunnel server")</div>
+            <div class="tunnel-list cr-tunnel-list">
+                <button type="button" class="tunnel-item @(_createTunnel is null ? "sel" : "")"
+                        @onclick="() => SelectCreateTunnel(null)">
+                    <span class="t-name">@T("Lobby.TunnelAuto", "Automatic (best ping / load)")</span>
+                </button>
+                @foreach (var t in TunnelSvc.Tunnels)
+                {
+                    <button type="button" class="tunnel-item @(IsCreateTunnel(t) ? "sel" : "")"
+                            @onclick="() => SelectCreateTunnel(t)">
+                        <span class="t-flag">@t.CountryCode</span>
+                        <span class="t-name">@(t.Official ? "◈ " : t.Recommended ? "◇ " : "")@t.Name</span>
+                        <span class="t-meta">@t.Clients/@t.MaxClients</span>
+                        <span class="t-ping">@(t.PingInMs > -1 ? t.PingInMs + "ms" : "—")</span>
+                    </button>
+                }
+                @if (TunnelSvc.Tunnels.Count == 0)
+                {
+                    <div class="tunnel-empty">@T("GameLobby.TunnelLoading", "Loading tunnel list, please wait…")</div>
+                }
+            </div>
             <div class="cr-actions">
                 <button type="button" class="mb-btn" @onclick="CloseCreateDialog">@T("Lobby.Cancel", "Cancel")</button>
                 <button type="button" class="mb-btn primary" @onclick="OnCreateGame">@T("Lobby.Create", "Create")</button>
@@ -531,7 +522,6 @@
     private string _createRoomName = string.Empty;
     private int _createMaxPlayers = 8;
     private string _createPassword = string.Empty;
-    private bool _createAdvancedOpen;
     private CnCNetTunnel? _createTunnel;
     private bool _joinPwOpen;
     private string _joinPassword = string.Empty;
@@ -847,13 +837,9 @@
             LobbySvc.LocalGame?.UIName ?? "CnCNet");
         _createMaxPlayers = 8;
         _createPassword = string.Empty;
-        // 原版 GameCreationWindow：隧道列表默认折叠，[MultiPlayer] AlwaysDisplayTunnelList=true 时展开。
-        _createAdvancedOpen = UserINISettings.Instance.AlwaysDisplayTunnelList.Value;
         _createTunnel = null; // 默认自动择优
         _createOpen = true;
     }
-
-    private void ToggleCreateAdvanced() => _createAdvancedOpen = !_createAdvancedOpen;
 
     private void SelectCreateTunnel(CnCNetTunnel? tunnel) => _createTunnel = tunnel;
 

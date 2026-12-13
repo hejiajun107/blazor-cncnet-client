@@ -740,14 +740,9 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
 .cr-field input::placeholder{color:var(--text-3)}
 .cr-row{display:flex;gap:10px}
 .cr-row .cr-field{flex:1;min-width:0}
-/* 建房「高级选项」（原版 GameCreationWindow 折叠的隧道列表） */
-.cr-adv-toggle{display:flex;align-items:center;gap:6px;margin:14px 16px 0;padding:0;background:none;border:0;
-  color:var(--cyan-soft);font-size:12px;font-family:var(--font-cn);letter-spacing:1px;cursor:pointer}
-.cr-adv-toggle:hover{color:var(--cyan)}
-.cr-adv-caret{font-size:10px;color:var(--text-3)}
-.cr-adv{margin-top:8px;border-top:1px solid var(--line)}
-.cr-adv-h{margin:10px 16px 0;font-size:12px;color:var(--text-3);letter-spacing:1px}
-.cr-adv-tunnels{max-height:min(30vh,210px)}
+/* 建房：隧道服务器（原版 GameCreationWindow，直接展示不折叠） */
+.cr-tunnel-head{margin:14px 16px 6px;font-size:12px;color:var(--text-3);letter-spacing:1px}
+.cr-tunnel-list{padding:0 16px;max-height:min(26vh,190px)}
 .cr-actions{display:flex;justify-content:flex-end;gap:10px;padding:16px}
 .cr-actions .mb-btn{min-width:96px}
 
