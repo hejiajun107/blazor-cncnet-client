@@ -1079,15 +1079,6 @@
   <data name="Client:UI:Settings.LanguageName.en" xml:space="preserve">
     <value>英语</value>
   </data>
-  <data name="Client:UI:Settings.ThemeName.Default" xml:space="preserve">
-    <value>默认主题</value>
-  </data>
-  <data name="Client:UI:Settings.ThemeHint.Default" xml:space="preserve">
-    <value>经典客户端风格</value>
-  </data>
-  <data name="Client:UI:Settings.ThemeHint.wasteland" xml:space="preserve">
-    <value>工业终端</value>
-  </data>
   <data name="Client:UI:Settings.FollowedGame.YR" xml:space="preserve">
     <value>尤里的复仇</value>
   </data>

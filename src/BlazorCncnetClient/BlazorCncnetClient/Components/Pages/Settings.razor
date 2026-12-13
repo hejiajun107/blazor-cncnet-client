@@ -217,12 +217,8 @@
 
     /// <summary>主题下拉项：与旧原生 select 一致的“名称 · 副标题”文案。</summary>
     private IReadOnlyList<TextSelectItem> ThemeItems => ThemeProvider.Themes
-        .Select(theme =>
-        {
-            var name = Ui($"Settings.ThemeName.{theme.Key}", theme.Name);
-            var hint = Ui($"Settings.ThemeHint.{theme.Key}", theme.Hint);
-            return new TextSelectItem(theme.Key, string.IsNullOrEmpty(hint) ? name : $"{name} · {hint}");
-        })
+        .Select(theme => new TextSelectItem(theme.Key,
+            string.IsNullOrEmpty(theme.Hint) ? theme.Name : $"{theme.Name} · {theme.Hint}"))
         .ToArray();
 
     /* ── 游戏渲染器选择（原版 Display render options，草稿内暂存，保存时应用） ── */
