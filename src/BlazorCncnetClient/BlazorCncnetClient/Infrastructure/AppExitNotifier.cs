@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 using Serilog;
 using CnCNetClient.Integration.Lifecycle;
 
@@ -16,19 +18,30 @@ public sealed class AppExitNotifier : IAppExitNotifier
     public event EventHandler? ApplicationExiting;
 
     private int notified;
-    private static Timer? shutdownDeadline;
+    private int windowClosed;
 
     internal void OnWindowClosed()
     {
-        // Run() 在原生消息循环结束后同步等待异步释放，可能永远不返回。
-        // 定时器随进程退出，由静态字段保持引用。只限制本客户端的退出清理时间。
-        shutdownDeadline ??= new Timer(_ =>
-        {
-            try { Log.Warning("窗口已关闭，宿主清理超过 5 秒，结束客户端"); }
-            finally { Environment.Exit(0); }
-        }, null, TimeSpan.FromSeconds(5), Timeout.InfiniteTimeSpan);
+        if (Interlocked.Exchange(ref windowClosed, 1) != 0) return;
+        // Run() 在消息循环结束后可能一直等待宿主释放。仅在确认关窗后计时。
+        _ = EnforceShutdownDeadlineAsync();
         NotifyExiting();
         Log.Information("客户端窗口已关闭，退出通知已发送");
+    }
+
+    private static async Task EnforceShutdownDeadlineAsync()
+    {
+        var start = Stopwatch.GetTimestamp();
+        await Task.Delay(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        try
+        {
+            Log.Warning("窗口关闭后客户端仍未退出，已等待 {ElapsedMs} 毫秒，清理或保存可能未完成，强制退出（退出码 1）",
+                Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        finally
+        {
+            Environment.Exit(1);
+        }
     }
 
     public void NotifyExiting()
