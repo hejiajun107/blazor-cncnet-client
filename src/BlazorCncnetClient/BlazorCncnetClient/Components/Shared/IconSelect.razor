@@ -6,7 +6,8 @@
    选项在第一次展开时才渲染（遭遇战页有十几个下拉，常驻渲染会让首屏 DOM 多出上千节点）。 *@
 <div class="icon-sel" @onclick:stopPropagation="true">
     <button type="button" class="gl-select icon-sel-btn @CssClass" disabled="@Disabled"
-            @ref="_trigger" @onclick="Toggle">
+            @ref="_trigger" @onclick="Toggle"
+            @onwheel="OnWheel" @onwheel:preventDefault="true">
         @if (!string.IsNullOrEmpty(SelectedItem?.IconUrl))
         {
             <img class="icon-sel-ic" src="@SelectedItem!.IconUrl" alt="" onerror="this.style.display='none'" />
@@ -116,4 +117,32 @@
         if (item.Value != Value)
             await ValueChanged.InvokeAsync(item.Value);
     }
+
+    /// <summary>滚轮切换：一次滚动会连发多个 wheel 事件，按时间窗限流成「一格一项」。</summary>
+    private async Task OnWheel(WheelEventArgs e)
+    {
+        if (Disabled || Items.Count < 2 || e.DeltaY == 0)
+            return;
+
+        long now = Environment.TickCount64;
+        if (now - _lastWheelTick < WheelThrottleMs)
+            return;
+        _lastWheelTick = now;
+
+        int index = -1;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (Items[i].Value == Value) { index = i; break; }
+        }
+        if (index < 0) index = 0;
+
+        int next = Math.Clamp(index + (e.DeltaY > 0 ? 1 : -1), 0, Items.Count - 1);
+        if (next == index)
+            return;
+
+        await ValueChanged.InvokeAsync(Items[next].Value);
+    }
+
+    private long _lastWheelTick;
+    private const int WheelThrottleMs = 90;
 }
