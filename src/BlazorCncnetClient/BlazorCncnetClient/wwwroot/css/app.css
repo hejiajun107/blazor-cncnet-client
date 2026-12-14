@@ -793,6 +793,9 @@ body.theme-fade .shell{animation:themeFade var(--t-page) var(--ease-out)}
    每块只剩一列宽且高度被行高上限压住，房间页下半区空白、右侧内容显示不全。 */
 .groom-grid-room .gl-maplist{grid-column:1;grid-row:1}
 .groom-grid-room .gl-chat{grid-column:1;grid-row:2}
+/* 加入者看不到房主的地图选择面板（.gl-maplist 仅房主渲染），左列上半区会留空：
+   聊天面板上提到第 1 行并占满左列全高（原版加入者的聊天区同样占满左侧）。 */
+.groom-grid-room.no-maplist .gl-chat{grid-row:1 / 3}
 .groom-grid-room .gl-slots{grid-column:2;grid-row:1}
 .groom-grid-room .gl-options{grid-column:3;grid-row:1}
 .groom-grid-room .gl-mapview{grid-column:2 / 4;grid-row:2}

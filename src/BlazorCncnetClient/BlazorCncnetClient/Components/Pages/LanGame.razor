@@ -61,7 +61,7 @@ else
         }
         else
         {
-            <div class="groom-grid groom-grid-room">
+            <div class="groom-grid groom-grid-room @(Room.IsHost ? null : "no-maplist")">
                 <section class="gl-panel gl-slots item-in" style="animation-delay:50ms">
                     <header class="gl-ph">
                         <span>@T("Lobby.Players", "Players") <em>@Room.Players.Count/@Room.MaxPlayers</em></span>
