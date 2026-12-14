@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using BlazorCncnetClient.Infrastructure.Online;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Core.Enums;
 using CnCNetClient.Domain.Multiplayer.CnCNet;
@@ -45,6 +47,7 @@ namespace BlazorCncnetClient.Infrastructure
         private readonly CnCNetUserData _userData;
         private readonly IDispatcher _dispatcher;
         private readonly GameRoomService _room;
+        private readonly OnlineGameAdapterRegistry _onlineAdapters;
 
         private readonly List<Channel> _channels = new();
         private readonly List<Channel> _broadcastChannels = new();
@@ -87,13 +90,14 @@ namespace BlazorCncnetClient.Infrastructure
             return requested;
         }
 
-        public LobbyService(CnCNetManager manager, GameCollection gameCollection, CnCNetUserData userData, IDispatcher dispatcher, GameRoomService room)
+        public LobbyService(CnCNetManager manager, GameCollection gameCollection, CnCNetUserData userData, IDispatcher dispatcher, GameRoomService room, OnlineGameAdapterRegistry onlineAdapters)
         {
             _manager = manager;
             _gameCollection = gameCollection;
             _userData = userData;
             _dispatcher = dispatcher;
             _room = room;
+            _onlineAdapters = onlineAdapters;
             LocalGame = _gameCollection.GameList.Find(g =>
                 string.Equals(g.InternalName, ClientConfiguration.Instance.LocalGame, StringComparison.InvariantCultureIgnoreCase));
 
@@ -233,6 +237,15 @@ namespace BlazorCncnetClient.Infrastructure
             }
         }
 
+        /// <summary>本机游戏适配器是否接受该房间频道（无适配器时一律接受）。</summary>
+        private bool AcceptRoomForLocalGame(string channelName)
+        {
+            if (LocalGame is null || string.IsNullOrEmpty(channelName))
+                return true;
+            IOnlineGameAdapter? adapter = _onlineAdapters.Resolve(LocalGame.InternalName);
+            return adapter is null || adapter.AcceptRoom(channelName);
+        }
+
         /// <summary>
         /// 是否应加入该游戏频道：始终启用的通用频道、本机游戏、以及设置里勾选跟随的游戏
         /// （原版 CnCNetLobby：本地游戏固定加入，其余游戏按 UserINISettings.IsGameFollowed）。
@@ -248,8 +261,14 @@ namespace BlazorCncnetClient.Infrastructure
             if (string.Equals(game.InternalName, LocalGame.InternalName, StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            return !string.IsNullOrEmpty(game.InternalName)
+            bool defaultDecision = !string.IsNullOrEmpty(game.InternalName)
                 && UserINISettings.Instance.IsGameFollowed(game.InternalName.ToUpperInvariant());
+
+            // 在线开局适配器可自定义「跟随哪些游戏」（如专用大厅只跟随自身与公共必选频道）
+            IOnlineGameAdapter? adapter = _onlineAdapters.Resolve(LocalGame.InternalName);
+            return adapter is null
+                ? defaultDecision
+                : adapter.FollowChannel(game.InternalName ?? string.Empty, game.AlwaysEnabled, defaultDecision);
         }
 
         /// <summary>
@@ -808,6 +827,7 @@ namespace BlazorCncnetClient.Infrastructure
             var gameIndex = _games.FindIndex(g => string.Equals(g.ChannelName, channelName, StringComparison.OrdinalIgnoreCase));
 
             if (gameIndex < 0 ||
+                !AcceptRoomForLocalGame(channelName) ||
                 (UserINISettings.Instance.AllowGameInvitesFromFriendsOnly.Value && !_userData.IsFriend(sender)))
             {
                 // 通知发起方：邀请无法送达（原版：无法加入游戏 / 仅接受好友邀请时仍回执）
@@ -870,6 +890,8 @@ namespace BlazorCncnetClient.Infrastructure
                 string gameVersion = split[1];
                 int maxPlayers = int.TryParse(split[2], out var mp) ? mp : 0;
                 string roomChannel = split[3];
+                if (!AcceptRoomForLocalGame(roomChannel))
+                    return;
                 string roomName = split[4];
                 string flags = split[5];
                 bool locked = flags.Length > 0 && flags[0] == '1';

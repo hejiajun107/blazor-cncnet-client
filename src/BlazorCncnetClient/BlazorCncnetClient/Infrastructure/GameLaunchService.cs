@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using BlazorCncnetClient.Infrastructure.Online;
 using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Domain;
@@ -18,7 +22,11 @@ namespace BlazorCncnetClient.Infrastructure;
 /// 启动后按设置最小化宿主窗口，游戏退出 / 启动失败后恢复窗口并回到房间页。
 /// 迁移自原版 GameLoadingLobby + GameProcessLogic 的窗口管理语义。
 /// </summary>
-public sealed class GameLaunchService : IDisposable
+/// <remarks>
+/// 在线开局适配器接管时，本服务只提供「准备 → 提交」两步（<see cref="IOnlineRoomLauncher"/>）：
+/// 准备阶段写盘但不导航/不启动，提交阶段复用准备好的文件启动一次。
+/// </remarks>
+public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
 {
     private readonly IInfiniFrameWindow _window;
     private readonly NavigationManager _nav;
@@ -49,6 +57,7 @@ public sealed class GameLaunchService : IDisposable
         _launcher = launcher;
 
         _room.GameStartRequested += OnGameStartRequested;
+        _room.AttachOnlineLauncher(this);
         _launcher.GameProcessStarted += OnGameProcessStarted;
         _launcher.GameProcessExited += OnGameProcessExited;
         _launcher.GameProcessLaunchFailed += OnGameProcessLaunchFailed;
@@ -98,6 +107,120 @@ public sealed class GameLaunchService : IDisposable
         }
     }
 
+    // ── 在线开局适配器：准备 / 提交（IOnlineRoomLauncher） ──
+
+    /// <summary>
+    /// 按适配器给出的玩家顺序与端点写 spawn.ini / spawnmap.ini。
+    /// 使用房间当前的冻结数据（地图、种子、AI、队伍、选项）做随机选项解析，不导航、不启动进程。
+    /// </summary>
+    public PreparedSpawn Prepare(OnlineSpawnPlan plan, int gameId, Guid attemptId)
+    {
+        GameModeMap gameModeMap = _room.SelectedMap
+            ?? throw new InvalidOperationException(UiText.T("Room.SelectMapFirst", "Please select a map first."));
+
+        var states = new Dictionary<string, RoomPlayerState>(StringComparer.OrdinalIgnoreCase);
+        foreach (RoomPlayerState state in _room.Players)
+            states[state.Name] = state;
+
+        var peers = new Dictionary<string, SpawnPeer>(StringComparer.OrdinalIgnoreCase);
+        foreach (SpawnPeer peer in plan.Peers)
+            peers[peer.Name] = peer;
+
+        // 1. 先按 SourceOrder 排好再解析随机阵营/颜色：各端同一顺序 + 同一随机种子 → 结果一致
+        var sourceOrdered = new List<PlayerInfo>(plan.SourceOrder.Length);
+        foreach (string name in plan.SourceOrder)
+        {
+            if (!states.TryGetValue(name, out RoomPlayerState? state))
+                throw new InvalidOperationException(string.Format(
+                    UiText.T("Room.PlayerLeftBeforeLaunch", "Player \"{0}\" is no longer in the room."), name));
+            peers.TryGetValue(name, out SpawnPeer? peer);
+            sourceOrdered.Add(ToPlayerInfo(state, peer));
+        }
+
+        var roster = MultiplayerOptionResolver.Resolve(
+            sourceOrdered, _room.AIPlayers, _room.SideCount, _room.RandomSeed, gameModeMap);
+        var resolved = new Dictionary<string, PlayerInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (PlayerInfo player in roster.Players)
+            resolved[player.Name] = player;
+
+        // 2. 再按 MultiOrder 排成写入顺序（各端可不同，由适配器决定）
+        var writeOrder = new List<PlayerInfo>(plan.MultiOrder.Length);
+        foreach (string name in plan.MultiOrder)
+        {
+            if (resolved.TryGetValue(name, out PlayerInfo? player))
+                writeOrder.Add(player);
+        }
+        if (writeOrder.Count != plan.MultiOrder.Length)
+        {
+            // MultiOrder 里的名字必须都在房间里；缺人说明快照过期，交由适配器取消本局
+            throw new InvalidOperationException(UiText.T("Room.RosterChanged",
+                "The player list changed while preparing the launch; please try again."));
+        }
+
+        var policy = new SpawnWritePolicy(plan.SourceOrder, plan.MultiOrder, plan.WriteSourceIndex);
+
+        SpawnIniGenerator.WriteSpawnIni(
+            writeOrder, gameModeMap, _room.RandomSeed, _room.SideCount,
+            gameId, _room.IsHost,
+            plan.Tunnel?.Address ?? string.Empty, plan.Tunnel?.UdpPort ?? 0,
+            roster.AIPlayers,
+            teamStartMappings: _room.GetActiveTeamStartMappings(),
+            gameOptions: _room.GameOptions,
+            policy: policy);
+
+        SpawnIniGenerator.WriteMap(writeOrder, gameModeMap, _room.GameOptions,
+            roster.AIPlayers.Count, _spawnMapPatcher);
+
+        return new PreparedSpawn(
+            ProgramConstants.GamePath,
+            SafePath.CombineFilePath(ProgramConstants.GamePath, ProgramConstants.SPAWNER_SETTINGS),
+            SafePath.CombineFilePath(ProgramConstants.GamePath, ProgramConstants.SPAWNMAP_INI));
+    }
+
+    /// <summary>复用已写好的 spawn 文件启动游戏（导航到加载页 + 启动进程），只启动一次。</summary>
+    public bool Commit(Guid attemptId)
+    {
+        bool started = false;
+        try
+        {
+            // 适配器在自己的线程上调用：导航与进程启动统一切回 UI 线程执行
+            _dispatcher.InvokeAsync(() =>
+            {
+                _launchInProgress = true;
+                _nav.NavigateTo("/online/loading");
+                _launcher.StartGameProcess();
+                started = true;
+            }).GetAwaiter().GetResult();
+            return started;
+        }
+        catch (Exception ex)
+        {
+            _launchInProgress = false;
+            _dispatcher.Post(() =>
+            {
+                _nav.NavigateTo("/online/game");
+                _ = _messageBox.ShowAsync(UiText.T("Launch.ConfigErrorTitle", "Failed to generate game configuration"), ex.Message,
+                    MessageBoxButtons.Ok, MessageBoxKind.Error);
+            });
+            return false;
+        }
+    }
+
+    private PlayerInfo ToPlayerInfo(RoomPlayerState state, SpawnPeer? peer)
+    {
+        return new PlayerInfo
+        {
+            Name = state.Name,
+            SideId = state.Side,
+            ColorId = state.Color,
+            StartingLocation = state.Start,
+            TeamId = state.Team,
+            Ready = state.Ready,
+            IPAddress = peer?.Ip ?? "0.0.0.0",
+            Port = peer?.Port ?? state.Port
+        };
+    }
+
     private void OnGameProcessStarted()
     {
         // 游戏窗口已出现：按用户设置最小化宿主窗口（原版 MinimizeWindowsOnGameStart）
@@ -113,6 +236,9 @@ public sealed class GameLaunchService : IDisposable
             if (!_launchInProgress)
                 return;
             _launchInProgress = false;
+
+            // 在线开局适配器：通知本局结束并回收资源（无本局尝试时为空操作）
+            _room.NotifyOnlineProcessExited(GameProcessLogic.LastExitCode);
 
             // 对局结束后按数量/容量上限清理旧回放。
             ReplayManager.Prune();
@@ -131,6 +257,7 @@ public sealed class GameLaunchService : IDisposable
         _dispatcher.Post(() =>
         {
             _launchInProgress = false;
+            _room.NotifyOnlineProcessExited(-1);
 
             if (UserINISettings.Instance.MinimizeWindowsOnGameStart.Value)
                 _window.Features.State.SetMinimized(false);

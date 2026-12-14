@@ -15,9 +15,12 @@ namespace CnCNetClient.Plugin.Abstractions;
 /// </remarks>
 public static class PluginApi
 {
-    /// <summary>当前契约版本（与 nupkg 主版本号对应，如 2.0.0 ↔ 2）。</summary>
-    /// <remarks>版本 2：新增插件主题贡献（<see cref="PluginTheme"/> / <see cref="IPluginUiRegistrar.AddTheme"/>）。</remarks>
-    public const int CurrentVersion = 2;
+    /// <summary>当前契约版本（与 nupkg 主版本号对应，如 3.0.0 ↔ 3）。</summary>
+    /// <remarks>
+    /// 版本 2：新增插件主题贡献（<see cref="PluginTheme"/> / <see cref="IPluginUiRegistrar.AddTheme"/>）。
+    /// <para>版本 3：新增在线开局适配器契约（<c>IOnlineGameAdapter</c> / <c>IOnlineRoomSession</c> / <c>IOnlineRoomHost</c>）。</para>
+    /// </remarks>
+    public const int CurrentVersion = 3;
 }
 
 /// <summary>

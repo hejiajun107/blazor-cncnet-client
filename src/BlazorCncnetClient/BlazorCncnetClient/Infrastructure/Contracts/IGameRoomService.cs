@@ -31,6 +31,10 @@ public interface IGameRoomService
     CnCNetGame? LocalGame { get; }
     bool IsInGameRoom { get; }
     bool IsHost { get; }
+
+    /// <summary>是否有进行中的在线开局尝试（适配器接管的房间在准备期间应禁用「开始」按钮）。</summary>
+    bool IsOnlineLaunchBusy => false;
+
     bool IsJoined { get; }
     string RoomName { get; }
     int MaxPlayers { get; }

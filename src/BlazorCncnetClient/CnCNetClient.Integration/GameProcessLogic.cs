@@ -28,6 +28,12 @@ public static class GameProcessLogic
     public static event Action? GameProcessExited;
 
     /// <summary>
+    /// 最近一次游戏进程的退出码（进程启动失败时为 -1）。
+    /// <see cref="GameProcessExited"/> 是参数无关的事件，需要退出码的调用方（在线开局适配器）在此读取。
+    /// </summary>
+    public static int LastExitCode { get; private set; } = -1;
+
+    /// <summary>
     /// Raised when the game process could not be launched (replaces the original
     /// XNAMessageBox dialog). Parameters: (title, message).
     /// </summary>
@@ -228,6 +234,14 @@ public static class GameProcessLogic
         if (sender is Process proc)
         {
             proc.Exited -= Process_Exited;
+            try
+            {
+                LastExitCode = proc.ExitCode;
+            }
+            catch (InvalidOperationException)
+            {
+                // 进程已释放或无法读取退出码：保持上一次的值
+            }
             proc.Dispose();
         }
         GameProcessExited?.Invoke();

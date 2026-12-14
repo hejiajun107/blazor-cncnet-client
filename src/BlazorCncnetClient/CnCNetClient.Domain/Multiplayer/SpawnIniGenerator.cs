@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -25,6 +26,10 @@ public static class SpawnIniGenerator
     /// are resolved by MultiplayerOptionResolver before calling this), so no side/color
     /// randomization is applied here; starting locations are still randomized as in the original.
     /// </summary>
+    /// <param name="policy">
+    /// 在线适配器指定的写盘策略（可选）：覆盖 MultiN 排列并写入 SourceIndex。
+    /// null 时保持内置行为（MultiN 按颜色升序，不写 SourceIndex）。
+    /// </param>
     public static PlayerHouseInfo[] WriteSpawnIni(
         IReadOnlyList<PlayerInfo> players,
         GameModeMap gameModeMap,
@@ -36,7 +41,8 @@ public static class SpawnIniGenerator
         int tunnelPort = 0,
         IReadOnlyList<PlayerInfo>? aiPlayers = null,
         List<TeamStartMapping>? teamStartMappings = null,
-        IReadOnlyList<GameSessionOption>? gameOptions = null)
+        IReadOnlyList<GameSessionOption>? gameOptions = null,
+        SpawnWritePolicy? policy = null)
     {
         Logger.Log("Writing spawn.ini");
 
@@ -145,6 +151,10 @@ public static class SpawnIniGenerator
         settings.SetBooleanValue("IsSpectator", houseInfos[myIndex].IsSpectator);
         settings.SetIntValue("Color", houseInfos[myIndex].ColorIndex);
 
+        // 在线适配器：SourceIndex 是跨端稳定的玩家编号（本机在 SourceOrder 中的下标）。
+        if (policy is { WriteSourceIndex: true })
+            settings.SetIntValue("SourceIndex", SourceIndexOf(policy.SourceOrder, ProgramConstants.PLAYERNAME));
+
         // 对齐旧版 G2：本端加载画面随阵营名（原版 GameLobbyBase.WriteSpawnIni L1706）
         settings.SetStringValue("CustomLoadScreen", LoadingScreenController.GetLoadScreenName(houseInfos[myIndex].InternalSideIndex.ToString()));
 
@@ -226,6 +236,8 @@ public static class SpawnIniGenerator
             spawnIni.SetIntValue(sectionName, "Side", houseInfos[pId].InternalSideIndex);
             spawnIni.SetBooleanValue(sectionName, "IsSpectator", houseInfos[pId].IsSpectator);
             spawnIni.SetIntValue(sectionName, "Color", houseInfos[pId].ColorIndex);
+            if (policy is { WriteSourceIndex: true })
+                spawnIni.SetIntValue(sectionName, "SourceIndex", SourceIndexOf(policy.SourceOrder, p.Name));
             spawnIni.SetStringValue(sectionName, "Ip", p.IPAddress);
             spawnIni.SetIntValue(sectionName, "Port", p.Port);
             otherId++;
@@ -233,9 +245,30 @@ public static class SpawnIniGenerator
 
         // The spawner assigns players to SpawnX houses based on their in-game color index.
         // 按颜色（GameColorIndex）升序排列玩家，得到 Multi1..MultiN 的顺序（各端一致）。
-        List<int> multiCmbIndexes = Enumerable.Range(0, players.Count)
-            .OrderBy(i => houseInfos[i].ColorIndex)
-            .ToList();
+        // 在线适配器可用 policy.MultiOrder 指定顺序（各端不同，由适配器保证语义）。
+        List<int> multiCmbIndexes;
+        if (policy is { MultiOrder.Length: > 0 })
+        {
+            multiCmbIndexes = new List<int>(players.Count);
+            foreach (string name in policy.MultiOrder)
+            {
+                int index = IndexOfPlayer(players, name);
+                if (index >= 0 && !multiCmbIndexes.Contains(index))
+                    multiCmbIndexes.Add(index);
+            }
+            // MultiOrder 未覆盖的玩家按颜色顺序追加，保证长度与 players 一致
+            foreach (int i in Enumerable.Range(0, players.Count).OrderBy(i => houseInfos[i].ColorIndex))
+            {
+                if (!multiCmbIndexes.Contains(i))
+                    multiCmbIndexes.Add(i);
+            }
+        }
+        else
+        {
+            multiCmbIndexes = Enumerable.Range(0, players.Count)
+                .OrderBy(i => houseInfos[i].ColorIndex)
+                .ToList();
+        }
 
         // 出生点：Multi{i+1} = startingWaypoint；-1 表示交给游戏随机（G3：不写 SpawnLocations）
         for (int pId = 0; pId < players.Count; pId++)
@@ -387,14 +420,31 @@ public static class SpawnIniGenerator
 
     private static int FindPlayerIndex(IReadOnlyList<PlayerInfo> players, string name)
     {
+        int index = IndexOfPlayer(players, name);
+        return index < 0 ? 0 : index;
+    }
+
+    /// <summary>按姓名查玩家下标；不存在返回 -1。</summary>
+    private static int IndexOfPlayer(IReadOnlyList<PlayerInfo> players, string name)
+    {
         for (int i = 0; i < players.Count; i++)
         {
             if (string.Equals(players[i].Name, name, StringComparison.OrdinalIgnoreCase))
                 return i;
         }
-        return 0;
+        return -1;
     }
 
+    /// <summary>姓名在 SourceOrder 中的下标（找不到时返回 0，与跨端默认编号一致）。</summary>
+    private static int SourceIndexOf(ImmutableArray<string> sourceOrder, string name)
+    {
+        for (int i = 0; i < sourceOrder.Length; i++)
+        {
+            if (string.Equals(sourceOrder[i], name, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return 0;
+    }
     /// <summary>
     /// 计算人类（非观战）玩家的队伍数（原版 GameLobbyBase.GetPvPTeamCount）：
     /// 用于决定是否启用 CoachMode。观战者与未分队的玩家不计入。
@@ -688,3 +738,14 @@ public static class SpawnIniGenerator
         }
     }
 }
+
+/// <summary>
+/// spawn.ini 写盘策略（在线开局适配器专用）：
+/// <see cref="SourceOrder"/> 是跨端稳定的玩家编号顺序（下标即 SourceIndex），
+/// <see cref="MultiOrder"/> 是本端 Multi1..N 的玩家顺序（各端可不同），
+/// <see cref="WriteSourceIndex"/> 控制是否把 SourceIndex 写入 [Settings] / [OtherN]。
+/// </summary>
+public sealed record SpawnWritePolicy(
+    ImmutableArray<string> SourceOrder,
+    ImmutableArray<string> MultiOrder,
+    bool WriteSourceIndex);

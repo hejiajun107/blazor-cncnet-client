@@ -15,6 +15,9 @@ namespace CnCNetClient.Domain.Multiplayer.CnCNet
         private const int REQUEST_TIMEOUT = 10000; // In milliseconds
         private const int PING_TIMEOUT = 1000;
 
+        /// <summary>规范化后的端口下限（低于此值视为隧道返回的无效编号）。</summary>
+        private const int MIN_VALID_PORT = 1024;
+
         public CnCNetTunnel() { }
 
         /// <summary>
@@ -112,6 +115,11 @@ namespace CnCNetClient.Domain.Multiplayer.CnCNet
         /// <summary>
         /// Gets a list of player ports to use from a specific V2 tunnel server.
         /// </summary>
+        /// <remarks>
+        /// 隧道服务按有符号 16 位序列化端口（实测多个节点会返回 -896 这类负数），
+        /// 这里统一还原为 0..65535 的合法端口，并丢弃非法与重复的编号——
+        /// 否则负数端口会被原样写进 START 与 spawn.ini，重复编号会让两名玩家抢同一隧道端口。
+        /// </remarks>
         /// <returns>A list of player ports to use.</returns>
         public List<int> GetPlayerPortInfo(int playerCount)
         {
@@ -130,11 +138,32 @@ namespace CnCNetClient.Domain.Multiplayer.CnCNet
 
                 string[] portIDs = data.Split(',');
                 List<int> playerPorts = new List<int>();
+                HashSet<int> allocated = new HashSet<int>();
 
                 foreach (string _port in portIDs)
                 {
-                    playerPorts.Add(Convert.ToInt32(_port));
-                    Logger.Log($"Added port {_port}");
+                    if (!int.TryParse(_port.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int raw))
+                    {
+                        Logger.Log($"Ignored malformed port entry \"{_port}\" from tunnel {Name}");
+                        continue;
+                    }
+
+                    int port = raw & 0xFFFF;
+
+                    if (port < MIN_VALID_PORT)
+                    {
+                        Logger.Log($"Ignored out-of-range port {raw} (normalized {port}) from tunnel {Name}");
+                        continue;
+                    }
+
+                    if (!allocated.Add(port))
+                    {
+                        Logger.Log($"Ignored duplicate port {port} from tunnel {Name}");
+                        continue;
+                    }
+
+                    playerPorts.Add(port);
+                    Logger.Log($"Added port {port}" + (raw != port ? $" (raw {raw})" : string.Empty));
                 }
 
                 return playerPorts;

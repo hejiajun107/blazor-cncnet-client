@@ -1,6 +1,7 @@
 using Serilog;
 using Microsoft.Extensions.DependencyInjection;
 using BlazorCncnetClient.Infrastructure.Contracts;
+using BlazorCncnetClient.Infrastructure.Online;
 using BlazorCncnetClient.Infrastructure.Plugins;
 using BlazorCncnetClient.Infrastructure.Theme;
 using CnCNetClient.Contracts;
@@ -167,6 +168,10 @@ internal static class CnCnetClientServiceCollectionExtensions
         // 预览图 base64 缓存跨页面导航保留。均不依赖 UI 线程，可安全单例。
         services.AddSingleton<MapLoader>();
         services.AddSingleton<MapPreviewService>();
+
+        // 在线开局适配器（可选）：插件注册 IOnlineGameAdapter，宿主按 LocalGame 解析后接管开局。
+        // 未注册任何实现时解析结果为空，房间/大厅行为与改造前一致。
+        services.AddScoped<OnlineGameAdapterRegistry>();
 
         // 游戏房间（M3.5 spec §5.3）：建房间/加入/离开 + 房间内协议（GAME/GSETTINGS/GO/PO/OR/R/START）。
         // 依赖 CnCNetManager/MapLoader 等单例，状态按会话（scoped）隔离。

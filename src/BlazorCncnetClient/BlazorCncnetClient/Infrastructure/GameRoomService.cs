@@ -1,10 +1,13 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using BlazorCncnetClient.Infrastructure.Online;
 using BlazorCncnetClient.Infrastructure.Options;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Domain.Multiplayer;
 using CnCNetClient.Domain.Multiplayer.CnCNet;
@@ -79,6 +82,15 @@ namespace BlazorCncnetClient.Infrastructure
         private readonly TunnelHandler _tunnelHandler;
         private readonly CnCNetUserData _userData;
         private readonly Random _random = new();
+
+        /// <summary>在线开局适配器的会话宿主机（无适配器时不接管任何流程）。</summary>
+        private readonly OnlineRoomSessionHost _online;
+
+        /// <summary>在线开局的「准备 / 提交」两步实现（GameLaunchService 构造时登记）。</summary>
+        private IOnlineRoomLauncher? _onlineLauncher;
+
+        /// <summary>房间状态版本号：每次 NotifyChanged 递增，供适配器判断快照与异步回调是否过期。</summary>
+        private long _revision;
 
         private Channel? _gameChannel;
         private Timer? _broadcastTimer;
@@ -364,7 +376,8 @@ namespace BlazorCncnetClient.Infrastructure
             MapLoader mapLoader,
             IDispatcher dispatcher,
             TunnelHandler tunnelHandler,
-            CnCNetUserData userData)
+            CnCNetUserData userData,
+            OnlineGameAdapterRegistry onlineAdapters)
         {
             _manager = manager;
             _gameCollection = gameCollection;
@@ -372,6 +385,7 @@ namespace BlazorCncnetClient.Infrastructure
             _dispatcher = dispatcher;
             _tunnelHandler = tunnelHandler;
             _userData = userData;
+            _online = new OnlineRoomSessionHost(this, onlineAdapters, dispatcher);
             LocalGame = _gameCollection.GameList.Find(g =>
                 string.Equals(g.InternalName, ClientConfiguration.Instance.LocalGame, StringComparison.InvariantCultureIgnoreCase));
 
@@ -425,6 +439,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel = channel;
             WireChannel(channel);
             channel.Join();
+            _online.EnterRoom();
 
             // M3.11：隧道列表已就绪则建房时立即选优并广播（房间列表显示真实隧道）；
             // 列表未就绪时由 OnTunnelsRefreshed 在下次刷新兜底（此前仍为 [DYN]）。
@@ -450,6 +465,11 @@ namespace BlazorCncnetClient.Infrastructure
 
             if (game.IsFull)
                 throw new InvalidOperationException(UiText.T("Room.RoomFull", "This room is full and cannot be joined."));
+
+            // 在线开局适配器可拒绝特定房间（如专用大厅只接受自身频道格式）
+            if (LocalGame is not null &&
+                !_online.AcceptRoom(game.ChannelName))
+                throw new InvalidOperationException(UiText.T("Room.AdapterRejectsRoom", "The current online game adapter does not accept this room."));
 
             string joinPassword;
             if (game.Passworded)
@@ -487,6 +507,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel = channel;
             WireChannel(channel);
             channel.Join();
+            _online.EnterRoom();
 
             _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Cyan,
                 string.Format(UiText.T("Room.JoiningRoom", "Joining room \"{0}\"..."), game.RoomName)));
@@ -515,6 +536,7 @@ namespace BlazorCncnetClient.Infrastructure
         {
             if (_gameChannel is null)
                 return;
+            _online.LeaveRoom();
             StopBroadcastTimer();
             StopHostInactiveCheck();
             _manager.LeaveFromChannel(_gameChannel);
@@ -1287,6 +1309,10 @@ namespace BlazorCncnetClient.Infrastructure
             if (Locked && _players.Values.Count(p => !p.Ready && !IsSpectatorSide(p.Side, SideCount)) > 0)
                 throw new InvalidOperationException(UiText.T("Room.PlayersNotReady", "Some players are not ready yet."));
 
+            // 在线开局适配器：通用校验通过后交由适配器会话开局（申请编号 / 准备 / 提交都在会话内完成）
+            if (_online.TryBeginHostStart())
+                return;
+
             int playerCount = _players.Count;
 
             // 多人对局：选定隧道服务器并请求各玩家端口（迁移自原版 HostLaunchGame / HostStartGame）。
@@ -1794,6 +1820,10 @@ namespace BlazorCncnetClient.Infrastructure
             string command = spaceIndex > 0 ? message.Substring(0, spaceIndex) : message;
             string args = spaceIndex > 0 ? message.Substring(spaceIndex + 1) : string.Empty;
 
+            // 在线开局适配器声明的命令由会话独占处理（含 START），不再进入内置解析
+            if (_online.TryDispatchCommand(e.UserName, command, args))
+                return;
+
             switch (command)
             {
                 case "R": HandleReadyMessage(e.UserName, args); break;
@@ -2150,10 +2180,146 @@ namespace BlazorCncnetClient.Infrastructure
             _broadcastTimer = null;
         }
 
-        private void NotifyChanged() => Changed?.Invoke();
+        // ── 在线开局适配器支撑（供 OnlineRoomSessionHost / GameLaunchService 调用） ──
+
+        /// <summary>本机游戏标识（适配器按它匹配 <c>LocalGame</c>）。</summary>
+        internal string OnlineLocalGameId => LocalGame?.InternalName ?? ClientConfiguration.Instance.LocalGame;
+
+        /// <summary>房间状态版本号（快照与异步回调的过期判定依据）。</summary>
+        internal long OnlineRevision => _revision;
+
+        /// <summary>本机是否为房主。</summary>
+        internal bool OnlineIsHost => IsHost;
+
+        /// <summary>是否有进行中的在线开局尝试（UI 据此禁用「开始」按钮）。</summary>
+        public bool IsOnlineLaunchBusy => _online.IsBusy;
+
+        /// <summary>当前房间是否由在线开局适配器接管。</summary>
+        public bool IsOnlineAdapterActive => _online.HasSession;
+
+        /// <summary>登记在线开局的「准备 / 提交」实现（由 <see cref="GameLaunchService"/> 构造时调用）。</summary>
+        internal void AttachOnlineLauncher(IOnlineRoomLauncher launcher) => _onlineLauncher = launcher;
+
+        /// <summary>房主生成并记录本局编号（写入 spawn.ini 的 GameID）。</summary>
+        internal int BeginOnlineGameId()
+        {
+            UniqueGameId = _random.Next();
+            return UniqueGameId;
+        }
+
+        /// <summary>加入者采纳房主在开局命令中给出的本局编号。</summary>
+        internal void UseOnlineGameId(int gameId) => UniqueGameId = gameId;
+
+        /// <summary>向本房间发送一条原始房间命令（不经聊天格式，由适配器决定语义）。</summary>
+        internal void SendOnlineCommand(string command, string arguments)
+        {
+            if (_gameChannel is null || string.IsNullOrEmpty(command))
+                return;
+            string payload = string.IsNullOrEmpty(arguments) ? command : command + " " + arguments;
+            _gameChannel.SendCTCPMessage(payload, QueuedMessageType.SYSTEM_MESSAGE, 10);
+        }
+
+        /// <summary>把适配器的提示展示到房间（Info → 系统消息，Warning/Error → 警告色）。</summary>
+        internal void ShowOnlineNotice(RoomNotice notice)
+        {
+            if (notice is null || string.IsNullOrWhiteSpace(notice.Message))
+                return;
+            if (notice.Level == RoomNoticeLevel.Info)
+                AddRoomMessage(notice.Message);
+            else
+                AddRoomWarning(notice.Message);
+        }
+
+        /// <summary>
+        /// 房主申请隧道编号并绑定到玩家（按姓名返回编号）。
+        /// 编号由 <c>CnCNetTunnel.GetPlayerPortInfo</c> 统一规范化为 0..65535 的合法端口（丢弃非法/重复项）。
+        /// </summary>
+        internal ImmutableArray<RelaySlot> AllocateOnlineRelaySlots()
+        {
+            if (!IsHost || _gameChannel is null || !IsJoined)
+                throw new InvalidOperationException("只有房间内的房主可以申请隧道编号。");
+
+            EnsureTunnelSelected();
+            var tunnel = _tunnelHandler.CurrentTunnel
+                ?? throw new InvalidOperationException(UiText.T("Room.TunnelUnavailableRetry",
+                    "Unable to select a tunnel server (the list has not loaded yet). Please try again later."));
+
+            int playerCount = _players.Count;
+            List<int> ports = tunnel.GetPlayerPortInfo(playerCount);
+            if (ports.Count < playerCount)
+                throw new InvalidOperationException(
+                    string.Format(UiText.T("Room.TunnelPortsInsufficient",
+                        "Tunnel server \"{0}\" has insufficient ports (need {1}, only {2} allocated). Please try again later."),
+                        tunnel.Name, playerCount, ports.Count));
+
+            var slots = ImmutableArray.CreateBuilder<RelaySlot>(playerCount);
+            int index = 0;
+            foreach (var player in Players)
+            {
+                player.Port = ports[index];
+                slots.Add(new RelaySlot(player.Name, ports[index]));
+                index++;
+            }
+
+            TunnelAddress = tunnel.Address;
+            TunnelPort = tunnel.Port;
+            NotifyChanged();
+            return slots.MoveToImmutable();
+        }
+
+        /// <summary>按适配器给出的计划写盘（不启动进程、不导航）。</summary>
+        internal PreparedSpawn PrepareOnlineSpawn(OnlineSpawnPlan plan, int gameId, Guid attemptId)
+        {
+            IOnlineRoomLauncher launcher = _onlineLauncher
+                ?? throw new InvalidOperationException("游戏启动服务尚未就绪，无法准备开局文件。");
+            return launcher.Prepare(plan, gameId, attemptId);
+        }
+
+        /// <summary>复用已准备好的文件启动游戏进程。</summary>
+        internal bool CommitOnlineLaunch(Guid attemptId)
+            => _onlineLauncher?.Commit(attemptId) ?? false;
+
+        /// <summary>游戏进程退出：通知适配器并释放本局资源。</summary>
+        internal void NotifyOnlineProcessExited(int exitCode) => _online.NotifyProcessExited(exitCode);
+
+        /// <summary>房间状态快照（真人保序、含观战；隧道节点按地址+UDP 端口给出）。</summary>
+        private OnlineRoomSnapshot CreateOnlineSnapshot()
+        {
+            var humans = ImmutableArray.CreateBuilder<string>(_playerOrder.Count);
+            foreach (string name in _playerOrder)
+            {
+                if (_players.ContainsKey(name))
+                    humans.Add(name);
+            }
+
+            var relays = ImmutableArray.CreateBuilder<RelayEndpoint>();
+            foreach (var tunnel in _tunnelHandler.Tunnels)
+                relays.Add(new RelayEndpoint(tunnel.Address, tunnel.Port));
+
+            var selected = _tunnelHandler.CurrentTunnel;
+            return new OnlineRoomSnapshot(
+                _revision,
+                _gameChannel?.ChannelName ?? string.Empty,
+                ProgramConstants.PLAYERNAME,
+                HostName,
+                humans.ToImmutable(),
+                selected is null ? null : new RelayEndpoint(selected.Address, selected.Port),
+                relays.ToImmutable());
+        }
+
+        /// <summary>仅通知 UI 重绘（不递增版本号、不重建快照，如在线开局的忙碌状态变化）。</summary>
+        internal void NotifyUiChanged() => Changed?.Invoke();
+
+        private void NotifyChanged()
+        {
+            _revision++;
+            _online.UpdateSnapshot(CreateOnlineSnapshot());
+            Changed?.Invoke();
+        }
 
         public void Dispose()
         {
+            _online.Dispose();
             _tunnelHandler.TunnelsRefreshed -= OnTunnelsRefreshed;
             _mapLoader.MapChanged -= OnMapLoaderMapChanged;
             MapSharer.MapDownloadFailed -= OnMapSharerDownloadFailed;
