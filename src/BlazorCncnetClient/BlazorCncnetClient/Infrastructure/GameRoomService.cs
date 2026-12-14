@@ -148,8 +148,16 @@ namespace BlazorCncnetClient.Infrastructure
         public GameModeMap? SelectedMap { get; private set; }
         public string HostName { get; private set; } = string.Empty;
         public Channel? GameChannel => _gameChannel;
+        /// <summary>
+        /// 玩家列表：房主恒为第 1 行，其余按加入先后（同原版 <c>Players</c> 的 List 语义——
+        /// 原版房主的列表首项恒为自己，PO 广播也按该顺序下发；有人离开后其余槽位不重排）。
+        /// 这里显式稳定排序，避免依赖 IRC 频道 NAMES 的返回顺序导致加入者把自己排在房主前面。
+        /// </summary>
         public IReadOnlyCollection<RoomPlayerState> Players =>
-            _playerOrder.Select(name => _players[name]).ToArray();
+            _playerOrder
+                .OrderBy(name => string.Equals(name, HostName, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .Select(name => _players[name])
+                .ToArray();
 
         /// <summary>写入/更新玩家并按加入顺序登记（顺序驱动 UI 槽位，必须与 <see cref="_players"/> 同步维护）。</summary>
         private void SetPlayer(string name, RoomPlayerState state)
@@ -1576,7 +1584,7 @@ namespace BlazorCncnetClient.Infrastructure
             // 下拉框选中索引追加在末尾（2-4：GO 协议扩展；与 HandleGameOptions 对称解析）
             foreach (GameSessionDropDownOption dd in GameOptions.OfType<GameSessionDropDownOption>())
                 sb.Append(';').Append(dd.SelectedIndex);
-            _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_SETTINGS_MESSAGE, 11);
+            _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_OPTIONS_MESSAGE, 11);
         }
 
         /// <summary>广播 PO 消息：全部玩家（人类 + AI）的队伍/出生点/颜色/阵营/就绪
