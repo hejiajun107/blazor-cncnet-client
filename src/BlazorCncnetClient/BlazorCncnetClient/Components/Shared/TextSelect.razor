@@ -1,9 +1,11 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+
 @* 通用自绘下拉（字符串值）：原生 <select>/<option> 无法跟随主题定制样式，
    这里复用 IconSelect 的按钮 + popover 列表与 JS 定位逻辑。 *@
 <div class="icon-sel" @onclick:stopPropagation="true">
-    <button type="button" class="gl-select icon-sel-btn @CssClass" disabled="@Disabled"
-            @ref="_trigger" @onclick="Toggle"
-            @onwheel="OnWheel" @onwheel:preventDefault="true">
+    <button type="button" class="gl-select icon-sel-btn @CssClass" disabled="@Disabled" title="@Title"
+            @ref="_trigger" @onclick="Toggle">
         <span class="icon-sel-text">@SelectedLabel</span>
         <span class="icon-sel-caret">▾</span>
     </button>
@@ -28,10 +30,18 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? CssClass { get; set; }
 
+    /// <summary>按钮原生提示（同原版下拉的 ToolTip，如 AI 行的玩家名）。</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>是否支持鼠标滚轮切换。像「空槽添加 AI」「应用结盟预设」这类选中即执行动作、
+    /// 值恒为 0 的下拉要关掉，否则鼠标滚过整张表时会误触发（监听在首帧按此值决定是否绑定）。</summary>
+    [Parameter] public bool WheelEnabled { get; set; } = true;
+
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
     private ElementReference _trigger;
     private ElementReference _list;
+    private DotNetObjectReference<TextSelect>? _selfRef;
 
     /// <summary>列表项是否已渲染（首次展开时才生成，降低首屏 DOM 节点数）。</summary>
     private bool _materialized;
@@ -56,6 +66,13 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // 滚轮用 JS 非 passive 监听（Blazor 的 @onwheel:preventDefault 在 WebView 里不生效）
+        if (firstRender && WheelEnabled)
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("cncnet.iconSelectWheel", _trigger, _selfRef); }
+            catch { }
+        }
         if (!_pendingOpen) return;
         _pendingOpen = false;
         try { await JS.InvokeVoidAsync("cncnet.iconSelectToggle", _trigger, _list); }
@@ -70,14 +87,11 @@
             await ValueChanged.InvokeAsync(item.Value);
     }
 
-    /// <summary>滚轮切换：一次滚动会连发多个 wheel 事件，按时间窗限流成「一格一项」。</summary>
-    private async Task OnWheel(WheelEventArgs e)
+    /// <summary>滚轮切换（由 app.js 的非 passive wheel 监听回调，限流在 JS 侧做）。</summary>
+    [JSInvokable]
+    public async Task OnWheelAsync(double deltaY)
     {
-        if (Disabled || Items.Count < 2 || e.DeltaY == 0) return;
-
-        long now = Environment.TickCount64;
-        if (now - _lastWheelTick < WheelThrottleMs) return;
-        _lastWheelTick = now;
+        if (!WheelEnabled || Disabled || Items.Count < 2 || deltaY == 0) return;
 
         int index = -1;
         for (int i = 0; i < Items.Count; i++)
@@ -86,12 +100,16 @@
         }
         if (index < 0) index = 0;
 
-        int next = Math.Clamp(index + (e.DeltaY > 0 ? 1 : -1), 0, Items.Count - 1);
+        int next = Math.Clamp(index + (deltaY > 0 ? 1 : -1), 0, Items.Count - 1);
         if (next == index) return;
 
         await ValueChanged.InvokeAsync(Items[next].Value);
     }
 
-    private long _lastWheelTick;
-    private const int WheelThrottleMs = 90;
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("cncnet.iconSelectWheelOff", _trigger); }
+        catch { }
+        _selfRef?.Dispose();
+    }
 }

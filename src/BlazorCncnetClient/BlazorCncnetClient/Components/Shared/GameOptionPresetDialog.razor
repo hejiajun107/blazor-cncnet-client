@@ -26,13 +26,7 @@
         </div>
         <div class="cr-field">
             <span>@T("Preset.NameLabel", "Preset name")</span>
-            <select class="gl-select" value="@_selectedPreset" @onchange="OnPresetChange">
-                <option value="">@(_isLoad ? T("Preset.SelectPlaceholder", "[Select preset]") : T("Preset.NewPlaceholder", "[New preset]"))</option>
-                @foreach (var name in _presetNames)
-                {
-                    <option value="@name">@name</option>
-                }
-            </select>
+            <TextSelect CssClass="gl-select" Value="@_selectedPreset" ValueChanged="OnPresetChange" Items="PresetItems" />
         </div>
         @if (!_isLoad)
         {
@@ -103,7 +97,16 @@
             _newName = string.Empty;
     }
 
-    private void OnPresetChange(ChangeEventArgs e) => _selectedPreset = e.Value?.ToString() ?? string.Empty;
+    private void OnPresetChange(string value) => _selectedPreset = value ?? string.Empty;
+
+    /// <summary>预设下拉项：第 0 项为占位（不选具体预设），其后为已保存的预设名。</summary>
+    private List<TextSelectItem> PresetItems => new[]
+        {
+            new TextSelectItem(string.Empty,
+                _isLoad ? T("Preset.SelectPlaceholder", "[Select preset]") : T("Preset.NewPlaceholder", "[New preset]"))
+        }
+        .Concat(_presetNames.Select(n => new TextSelectItem(n, n)))
+        .ToList();
 
     private void OnNewNameInput(ChangeEventArgs e) => _newName = e.Value?.ToString() ?? string.Empty;
 

@@ -821,6 +821,32 @@
 
     function iconSelectHide() { selHide(); }
 
+    /* 滚轮切换：Blazor 的 @onwheel 注册的是 passive 监听，preventDefault 无效、事件还可能被页面滚动吞掉。
+       这里用 { passive: false } 手动绑定在按钮上：滚一格切一项（90ms 限流，避免一次滚动连跳多格），
+       并阻止事件冒泡出去导致页面跟着滚动。 */
+    function iconSelectWheel(trigger, dotNetRef) {
+        if (!trigger || !dotNetRef || typeof trigger.addEventListener !== 'function') return;
+        if (trigger.__cnWheel) return; // 同一元素只绑一次（组件重渲染不会重复绑定）
+        let last = 0;
+        const onWheel = (e) => {
+            if (!e.deltaY || trigger.disabled) return;
+            e.preventDefault();
+            const now = performance.now();
+            if (now - last < 90) return;
+            last = now;
+            try { dotNetRef.invokeMethodAsync('OnWheelAsync', e.deltaY); }
+            catch (err) { /* 组件已释放：忽略 */ }
+        };
+        trigger.__cnWheel = onWheel;
+        trigger.addEventListener('wheel', onWheel, { passive: false });
+    }
+
+    function iconSelectWheelOff(trigger) {
+        if (!trigger || !trigger.__cnWheel) return;
+        trigger.removeEventListener('wheel', trigger.__cnWheel, { passive: false });
+        trigger.__cnWheel = null;
+    }
+
     // ── 界面音效（对齐上游 XNAUI：XNAButton 悬停/点击、CheckBox、DropDown） ──
     // 音频文件与搜索路径由 .NET 侧传入（Resources/button.wav、checkbox.wav、dropdown.wav）。
     const uiSounds = { urls: {}, volume: 1, hoverVolume: 1, ready: false, lastHover: null, cache: {} };
@@ -963,7 +989,7 @@
         });
     }
 
-    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, warmPageTransition, prewarmImages, startPageSlide, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, now: browserNow, afterPaint, waitForPage };
+    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, warmPageTransition, prewarmImages, startPageSlide, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, iconSelectWheel, iconSelectWheelOff, now: browserNow, afterPaint, waitForPage };
 })();
 
 // ── 回放文件拖放导入（主菜单）─────────────────────────────────

@@ -54,19 +54,7 @@ else
                     <!-- 游戏模式选择（原版 cmbGameMode：切换模式过滤地图列表） -->
                     <div class="map-mode">
                         <span class="mm-label">@T("Skirmish.GameMode", "Game mode")</span>
-                        <select class="gl-select" value="@_selectedMode" @onchange="OnModeChange">
-                            @if (ModeOptions.Count == 0)
-                            {
-                                <option value="">@T("Common.Loading", "— Loading —")</option>
-                            }
-                            else
-                            {
-                                @foreach (var m in ModeOptions)
-                                {
-                                    <option value="@m">@ModeDisplay(m)</option>
-                                }
-                            }
-                        </select>
+                        <TextSelect CssClass="gl-select" Value="@_selectedMode" ValueChanged="OnModeChange" Items="ModeItems" />
                     </div>
                     <!-- 地图列表（原版 lbMapList：当前模式的地图直接呈现为可点选列表，右键收藏等） -->
                     <div class="map-list">
@@ -154,20 +142,11 @@ else
                             <IconSelect CssClass="gl-select" Value="HumanSideId" ValueChanged="OnHumanSideChanged" Items="HumanSideItems" />
                         </div>
                         <IconSelect CssClass="gl-select color-select" Value="HumanColorId" ValueChanged="OnHumanColorChanged" Items="ColorItems" />
-                        <select class="gl-select gl-start" disabled="@(Svc.ForceRandomStarts || Svc.IsHumanSpectator)" value="@HumanStartLocation" @onchange="OnHumanStartChange">
-                            <option value="0">???</option>
-                            @foreach (var st in StartLocationOptions)
-                            {
-                                <option value="@st">@st</option>
-                            }
-                        </select>
-                        <select class="gl-select" value="@HumanTeamId" disabled="@(!Svc.TeamsEnabled || Svc.UseTeamStartMappings)" @onchange="OnHumanTeamChange">
-                            <option value="0">-</option>
-                            @for (int t = 0; t < TeamNames.Count; t++)
-                            {
-                                <option value="@(t + 1)">@TeamNames[t]</option>
-                            }
-                        </select>
+                        <TextSelect CssClass="gl-select gl-start" Disabled="@(Svc.ForceRandomStarts || Svc.IsHumanSpectator)"
+                                    Value="@HumanStartLocation.ToString()" ValueChanged="OnHumanStartChange" Items="StartLocationItems" />
+                        <TextSelect CssClass="gl-select" Value="@HumanTeamId.ToString()"
+                                    Disabled="@(!Svc.TeamsEnabled || Svc.UseTeamStartMappings)"
+                                    ValueChanged="OnHumanTeamChange" Items="TeamItems" />
                     </div>
 
                     <!-- AI 槽位（固定 7 行：占用行显示配置，空槽下拉直接选难度添加，同原版 ddPlayerName） -->
@@ -189,22 +168,14 @@ else
                                         <span class="slot-color" style="background:@ToCss(GetColor(ai.ColorId))"></span>
                                     }
                                     @* 名字即难度（同原版 AI 命名）：整块用下拉铺满名字列，点击任意位置直接展开 *@
-                                    <select class="gl-select ai-level" value="@ai.AILevel" title="@ai.Name"
-                                            @onchange="(e) => OnAILevelChange(ai, e)" @onclick:stopPropagation="true">
-                                        <option value="0">@T("Skirmish.EasyAI", "Easy AI")</option>
-                                        <option value="1">@T("Skirmish.MediumAI", "Medium AI")</option>
-                                        <option value="2">@T("Skirmish.HardAI", "Hard AI")</option>
-                                    </select>
+                                    <TextSelect CssClass="gl-select ai-level" Title="@ai.Name" Value="@ai.AILevel.ToString()"
+                                                ValueChanged="v => OnAILevelChange(ai, v)" Items="AiLevelItems" />
                                     <button class="ai-remove" title="@T("Skirmish.Remove", "Remove")" @onclick="() => OnRemoveAI(ai)" @onclick:stopPropagation="true">✕</button>
                                 }
                                 else
                                 {
-                                    <select class="gl-select ai-add-sel" value="0" @onchange="(e) => OnEmptySlotAdd(slotIndex, e)">
-                                        <option value="0">@T("Skirmish.EmptySlot", "— Empty —")</option>
-                                        <option value="1">@T("Skirmish.EasyAI", "Easy AI")</option>
-                                        <option value="2">@T("Skirmish.MediumAI", "Medium AI")</option>
-                                        <option value="3">@T("Skirmish.HardAI", "Hard AI")</option>
-                                    </select>
+                                    <TextSelect CssClass="gl-select ai-add-sel" Value="0" WheelEnabled="false"
+                                                ValueChanged="v => OnEmptySlotAdd(slotIndex, v)" Items="EmptySlotItems" />
                                 }
                             </div>
                             <div class="gl-side">
@@ -213,36 +184,12 @@ else
                             </div>
                             <IconSelect CssClass="gl-select color-select" Disabled="@(ai is null)" Value="@(ai?.ColorId ?? 0)"
                                         ValueChanged="v => OnAIColorChanged(ai, v)" Items="ColorItems" />
-                            <select class="gl-select gl-start" disabled="@(ai is null || Svc.ForceRandomStarts)" value="@(ai?.StartingLocation ?? 0)" @onchange="(e) => { if (ai is not null) OnAIStartChange(ai, e); }">
-                                @if (ai is not null && !Svc.ForceRandomStarts)
-                                {
-                                    <option value="0">???</option>
-                                    @foreach (var st in StartLocationOptions)
-                                    {
-                                        <option value="@st">@st</option>
-                                    }
-                                }
-                                else
-                                {
-                                    @* 空槽/强制随机时下拉禁用：只留一个占位项，省掉每行 8 个 option 节点 *@
-                                    <option value="0">???</option>
-                                }
-                            </select>
-                            <select class="gl-select" disabled="@(ai is null || !Svc.TeamsEnabled || Svc.UseTeamStartMappings)" value="@(ai?.TeamId ?? 0)" @onchange="(e) => { if (ai is not null) OnAITeamChange(ai, e); }">
-                                @if (ai is not null && Svc.TeamsEnabled && !Svc.UseTeamStartMappings)
-                                {
-                                    <option value="0">-</option>
-                                    @for (int t = 0; t < TeamNames.Count; t++)
-                                    {
-                                        <option value="@(t + 1)">@TeamNames[t]</option>
-                                    }
-                                }
-                                else
-                                {
-                                    @* 空槽/队伍禁用时只留占位项，省掉每行 5 个 option 节点 *@
-                                    <option value="0">-</option>
-                                }
-                            </select>
+                            <TextSelect CssClass="gl-select gl-start" Disabled="@(ai is null || Svc.ForceRandomStarts)"
+                                        Value="@((ai?.StartingLocation ?? 0).ToString())"
+                                        ValueChanged="v => { if (ai is not null) OnAIStartChange(ai, v); }" Items="StartLocationItems" />
+                            <TextSelect CssClass="gl-select" Disabled="@(ai is null || !Svc.TeamsEnabled || Svc.UseTeamStartMappings)"
+                                        Value="@((ai?.TeamId ?? 0).ToString())"
+                                        ValueChanged="v => { if (ai is not null) OnAITeamChange(ai, v); }" Items="TeamItems" />
                         </div>
                     }
 
@@ -256,14 +203,9 @@ else
                                 var teamValue = GetMappingTeam(slot);
                                 <div class="ally-cell">
                                     <span class="ally-idx">@slot</span>
-                                    <select class="gl-select ally-sel" value="@teamValue"
-                                            disabled="@(!Svc.AllowedTeamStartMappingLocations.Contains(slot))"
-                                            @onchange="(e) => OnMappingChange(slot, e)">
-                                        @foreach (var opt in MappingTeamOptions)
-                                        {
-                                            <option value="@opt.Value">@opt.Label</option>
-                                        }
-                                    </select>
+                                    <TextSelect CssClass="gl-select ally-sel" Value="@teamValue"
+                                                Disabled="@(!Svc.AllowedTeamStartMappingLocations.Contains(slot))"
+                                                ValueChanged="v => OnMappingChange(slot, v)" Items="MappingItems" />
                                 </div>
                             }
                         </div>
@@ -279,15 +221,9 @@ else
                                    @onchange="OnToggleAutoAlly" />
                             <span>@T("Skirmish.AutoAlly", "Auto ally")</span>
                         </label>
-                        <select class="gl-select ally-preset" value="0"
-                                disabled="@(!Svc.UseTeamStartMappings || Svc.TeamStartMappingPresets.Count == 0)"
-                                @onchange="OnAutoAllyPresetChange">
-                            <option value="0">@T("Skirmish.Custom", "Custom")</option>
-                            @for (int p = 0; p < Svc.TeamStartMappingPresets.Count; p++)
-                            {
-                                <option value="@(p + 1)">@Svc.TeamStartMappingPresets[p].Name</option>
-                            }
-                        </select>
+                        <TextSelect CssClass="gl-select ally-preset" Value="0" WheelEnabled="false"
+                                    Disabled="@(!Svc.UseTeamStartMappings || Svc.TeamStartMappingPresets.Count == 0)"
+                                    ValueChanged="OnAutoAllyPresetChange" Items="AllyPresetItems" />
                     </div>
                 </div>
             </section>
@@ -315,12 +251,8 @@ else
                     {
                         <div class="go-dd" title="@dd.ToolTip" data-option="@dd.Name">
                             <label>@dd.DisplayName</label>
-                            <select class="gl-select" value="@dd.SelectedIndex" disabled="@Svc.IsGameOptionForced(dd)" @onchange="(e) => OnDropDownOptionChange(dd, e)">
-                                @for (int i = 0; i < dd.Items.Count; i++)
-                                {
-                                    <option value="@i">@dd.DisplayItems[i]</option>
-                                }
-                            </select>
+                            <TextSelect CssClass="gl-select" Value="@dd.SelectedIndex.ToString()" Disabled="@Svc.IsGameOptionForced(dd)"
+                                        ValueChanged="v => OnDropDownOptionChange(dd, v)" Items="DropDownItems(dd)" />
                         </div>
                     }
                 </div>
@@ -555,9 +487,9 @@ else
         _selectedMode = ModeOptions[0];
     }
 
-    private void OnModeChange(ChangeEventArgs e)
+    private void OnModeChange(string value)
     {
-        _selectedMode = e.Value?.ToString() ?? string.Empty;
+        _selectedMode = value ?? string.Empty;
         RefreshMaps();
 
         // 当前选中地图不属于新模式时，自动选新模式第一张图（原版 cmbGameMode 切换语义）
@@ -619,6 +551,43 @@ else
         new("C", "C"),
         new("D", "D"),
     };
+
+    // 文本下拉（TextSelect）的数据：原生 <select> 的选项弹层无法跟随主题，统一改自绘。
+    private List<TextSelectItem> ModeItems => ModeOptions.Count == 0
+        ? new List<TextSelectItem> { new(string.Empty, T("Common.Loading", "— Loading —")) }
+        : ModeOptions.Select(m => new TextSelectItem(m, ModeDisplay(m))).ToList();
+
+    /// <summary>出生点项：0 = 随机（???），其后为地图允许的出生点编号。</summary>
+    private List<TextSelectItem> StartLocationItems => new[] { new TextSelectItem("0", "???") }
+        .Concat(StartLocationOptions.Select(st => new TextSelectItem(st.ToString(), st.ToString())))
+        .ToList();
+
+    private List<TextSelectItem> TeamItems => new[] { new TextSelectItem("0", "-") }
+        .Concat(TeamNames.Select((n, i) => new TextSelectItem((i + 1).ToString(), n)))
+        .ToList();
+
+    private List<TextSelectItem> AiLevelItems => new()
+    {
+        new("0", T("Skirmish.EasyAI", "Easy AI")),
+        new("1", T("Skirmish.MediumAI", "Medium AI")),
+        new("2", T("Skirmish.HardAI", "Hard AI")),
+    };
+
+    /// <summary>空槽下拉：第 0 项为占位（不添加 AI），1/2/3 依次对应 Easy/Medium/Hard。</summary>
+    private List<TextSelectItem> EmptySlotItems => new List<TextSelectItem> { new("0", T("Skirmish.EmptySlot", "— Empty —")) }
+        .Concat(AiLevelItems.Select((it, i) => it with { Value = (i + 1).ToString() }))
+        .ToList();
+
+    private List<TextSelectItem> MappingItems =>
+        MappingTeamOptions.Select(o => new TextSelectItem(o.Value, o.Label)).ToList();
+
+    /// <summary>自动结盟预设：第 0 项为「自定义」，其后依次为地图预设（选中后立即应用并回到自定义）。</summary>
+    private List<TextSelectItem> AllyPresetItems => new[] { new TextSelectItem("0", T("Skirmish.Custom", "Custom")) }
+        .Concat(Svc.TeamStartMappingPresets.Select((p, i) => new TextSelectItem((i + 1).ToString(), p.Name)))
+        .ToList();
+
+    private static List<TextSelectItem> DropDownItems(GameSessionDropDownOption dd) =>
+        Enumerable.Range(0, dd.Items.Count).Select(i => new TextSelectItem(i.ToString(), dd.DisplayItems[i])).ToList();
 
     private int SelectedMapIndex
     {
@@ -1034,15 +1003,15 @@ else
 
     private void OnHumanColorChanged(int v) => SetHuman(HumanSideId, v, HumanStartLocation);
 
-    private void OnHumanTeamChange(ChangeEventArgs e)
+    private void OnHumanTeamChange(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Svc.SetHumanTeam(v);
     }
 
-    private void OnHumanStartChange(ChangeEventArgs e)
+    private void OnHumanStartChange(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             SetHuman(HumanSideId, HumanColorId, v);
     }
 
@@ -1088,9 +1057,9 @@ else
     // ── AI 玩家 ──
 
     /// <summary>空槽下拉选难度：在指定槽位添加对应难度 AI（1/2/3 → Easy/Medium/Hard）。</summary>
-    private void OnEmptySlotAdd(int slot, ChangeEventArgs e)
+    private void OnEmptySlotAdd(int slot, string value)
     {
-        if (!int.TryParse(e.Value?.ToString(), out int v) || v <= 0)
+        if (!int.TryParse(value, out int v) || v <= 0)
             return;
         try
         {
@@ -1121,21 +1090,21 @@ else
             Svc.SetAIOption(ai, ai.SideId, v, ai.StartingLocation);
     }
 
-    private void OnAIStartChange(PlayerInfo ai, ChangeEventArgs e)
+    private void OnAIStartChange(PlayerInfo ai, string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Svc.SetAIOption(ai, ai.SideId, ai.ColorId, v);
     }
 
-    private void OnAILevelChange(PlayerInfo ai, ChangeEventArgs e)
+    private void OnAILevelChange(PlayerInfo ai, string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Svc.SetAILevel(ai, v);
     }
 
-    private void OnAITeamChange(PlayerInfo ai, ChangeEventArgs e)
+    private void OnAITeamChange(PlayerInfo ai, string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Svc.SetAITeam(ai, v);
     }
 
@@ -1163,9 +1132,9 @@ else
     }
 
     /// <summary>应用选中的预设：下拉第 0 项为 Custom（自定义），其后依次为地图预设；应用后回到 Custom。</summary>
-    private void OnAutoAllyPresetChange(ChangeEventArgs e)
+    private void OnAutoAllyPresetChange(string value)
     {
-        if (!int.TryParse(e.Value?.ToString(), out int v) || v <= 0)
+        if (!int.TryParse(value, out int v) || v <= 0)
             return;
         Svc.ApplyTeamStartMappingPreset(v - 1);
     }
@@ -1177,9 +1146,9 @@ else
         return mapping?.Team ?? TeamStartMapping.NO_TEAM;
     }
 
-    private void OnMappingChange(int start, ChangeEventArgs e)
+    private void OnMappingChange(int start, string value)
     {
-        Svc.SetTeamStartMapping(start, e.Value?.ToString() ?? TeamStartMapping.NO_TEAM);
+        Svc.SetTeamStartMapping(start, value ?? TeamStartMapping.NO_TEAM);
     }
 
     // ── 游戏选项（G7：复选/下拉） ──
@@ -1190,9 +1159,9 @@ else
             Svc.SetCheckBoxOption(opt, v);
     }
 
-    private void OnDropDownOptionChange(GameSessionDropDownOption opt, ChangeEventArgs e)
+    private void OnDropDownOptionChange(GameSessionDropDownOption opt, string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Svc.SetDropDownOption(opt, v);
     }
 

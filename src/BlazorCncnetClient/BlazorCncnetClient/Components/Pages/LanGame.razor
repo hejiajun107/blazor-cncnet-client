@@ -108,19 +108,12 @@ else
                                     </div>
                                     <IconSelect CssClass="gl-select color-select" Disabled="@(!isSelf)" ShowLabelOnButton="false"
                                                 Value="slotPlayer.ColorId" ValueChanged="SetColor" Items="ColorItems" />
-                                    <select class="gl-select gl-start" disabled="@(!isSelf)" value="@slotPlayer.StartingLocation" @onchange="OnStartChange">
-                                        <option value="0">???</option>
-                                        @for (int st = 1; st <= Room.MaxPlayers; st++)
-                                        {
-                                            <option value="@st">@st</option>
-                                        }
-                                    </select>
-                                    <select class="gl-select" disabled="@(!isSelf)" value="@slotPlayer.TeamId" @onchange="OnTeamChange">
-                                        @for (int t = 0; t <= 4; t++)
-                                        {
-                                            <option value="@t">@(t == 0 ? T("GameLobby.None", "None") : t.ToString())</option>
-                                        }
-                                    </select>
+                                    <TextSelect CssClass="gl-select gl-start" Disabled="@(!isSelf)"
+                                                Value="@slotPlayer.StartingLocation.ToString()"
+                                                ValueChanged="OnStartChange" Items="StartItems" />
+                                    <TextSelect CssClass="gl-select" Disabled="@(!isSelf)"
+                                                Value="@slotPlayer.TeamId.ToString()"
+                                                ValueChanged="OnTeamChange" Items="TeamItems" />
                                 }
                                 else
                                 {
@@ -146,19 +139,7 @@ else
                             <!-- 游戏模式选择（原版 cmbGameMode：切换模式过滤地图列表） -->
                             <div class="map-mode">
                                 <span class="mm-label">@T("Skirmish.GameMode", "Game mode")</span>
-                                <select class="gl-select" value="@_selectedMode" @onchange="OnModeChange">
-                                    @if (ModeOptions.Count == 0)
-                                    {
-                                        <option value="">@T("Common.Loading", "— Loading —")</option>
-                                    }
-                                    else
-                                    {
-                                        @foreach (var m in ModeOptions)
-                                        {
-                                            <option value="@m">@ModeDisplay(m)</option>
-                                        }
-                                    }
-                                </select>
+                                <TextSelect CssClass="gl-select" Value="@_selectedMode" ValueChanged="OnModeChange" Items="ModeItems" />
                             </div>
                             <!-- 地图列表（原版 lbMapList：当前模式的地图直接呈现为可点选列表） -->
                             <div class="map-list">
@@ -266,13 +247,9 @@ else
                             {
                                 <div class="go-dd" title="@dd.ToolTip" data-option="@dd.Name">
                                     <label>@dd.DisplayName</label>
-                                    <select class="gl-select" value="@dd.SelectedIndex" disabled="@(!Room.IsHost || Room.IsGameOptionForced(dd))"
-                                            @onchange="(e) => OnDropDownOptionChange(dd, e)">
-                                        @for (int i = 0; i < dd.Items.Count; i++)
-                                        {
-                                            <option value="@i">@dd.DisplayItems[i]</option>
-                                        }
-                                    </select>
+                                    <TextSelect CssClass="gl-select" Value="@dd.SelectedIndex.ToString()"
+                                                Disabled="@(!Room.IsHost || Room.IsGameOptionForced(dd))"
+                                                ValueChanged="v => OnDropDownOptionChange(dd, v)" Items="DropDownItems(dd)" />
                                 </div>
                             }
                         </div>
@@ -426,11 +403,11 @@ else
             Room.SetCheckBoxOption(opt, v);
     }
 
-    private void OnDropDownOptionChange(GameSessionDropDownOption dd, ChangeEventArgs e)
+    private void OnDropDownOptionChange(GameSessionDropDownOption dd, string value)
     {
         if (!Room.IsHost)
             return;
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             Room.SetDropDownOption(dd, v);
     }
 
@@ -450,6 +427,23 @@ else
     private string ModeDisplay(string modeName) =>
         MapLoader.GameModes.FirstOrDefault(gm => gm.Name == modeName)?.UIName ?? modeName;
 
+    // 文本下拉（TextSelect）的数据：原生 <select> 的选项弹层无法跟随主题，统一改自绘。
+    private List<TextSelectItem> ModeItems => ModeOptions.Count == 0
+        ? new List<TextSelectItem> { new(string.Empty, T("Common.Loading", "— Loading —")) }
+        : ModeOptions.Select(m => new TextSelectItem(m, ModeDisplay(m))).ToList();
+
+    /// <summary>出生点项：0 = 随机（???），1..MaxPlayers 为可选出生点。</summary>
+    private List<TextSelectItem> StartItems => new[] { new TextSelectItem("0", "???") }
+        .Concat(Enumerable.Range(1, Room.MaxPlayers).Select(st => new TextSelectItem(st.ToString(), st.ToString())))
+        .ToList();
+
+    private List<TextSelectItem> TeamItems => Enumerable.Range(0, 5)
+        .Select(t => new TextSelectItem(t.ToString(), t == 0 ? T("GameLobby.None", "None") : t.ToString()))
+        .ToList();
+
+    private static List<TextSelectItem> DropDownItems(GameSessionDropDownOption dd) =>
+        Enumerable.Range(0, dd.Items.Count).Select(i => new TextSelectItem(i.ToString(), dd.DisplayItems[i])).ToList();
+
     /// <summary>地图加载完成前模式为空；加载后默认选中第一个模式。</summary>
     private void EnsureSelectedMode()
     {
@@ -458,9 +452,9 @@ else
         _selectedMode = ModeOptions[0];
     }
 
-    private void OnModeChange(ChangeEventArgs e)
+    private void OnModeChange(string value)
     {
-        _selectedMode = e.Value?.ToString() ?? string.Empty;
+        _selectedMode = value ?? string.Empty;
         RefreshMaps();
 
         // 当前选中地图不属于新模式时，自动选新模式第一张图（原版 cmbGameMode 切换语义）
@@ -664,15 +658,15 @@ else
     private void OnSidePicked(int side) =>
         ApplyOwnOptions(side, Self!.ColorId, Self.StartingLocation, Self.TeamId);
 
-    private void OnStartChange(ChangeEventArgs e)
+    private void OnStartChange(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             ApplyOwnOptions(Self!.SideId, Self.ColorId, v, Self.TeamId);
     }
 
-    private void OnTeamChange(ChangeEventArgs e)
+    private void OnTeamChange(string value)
     {
-        if (int.TryParse(e.Value?.ToString(), out int v))
+        if (int.TryParse(value, out int v))
             ApplyOwnOptions(Self!.SideId, Self.ColorId, Self.StartingLocation, v);
     }
 
