@@ -153,6 +153,10 @@ ValueTask ProcessExitedAsync(Guid attemptId, int exitCode);
 2. 任何 `attemptId` 在尝试结束后即失效，继续使用会抛 `InvalidOperationException`。
 3. `TryBegin` 返回 `null` 时不要重试成死循环：先 `Report` 一条提示，再让 `StartAsync` 结束。
 4. 提交失败时把 `LaunchOutcome.Reason` 展示给玩家，不要静默回退到内置启动。
+5. **提交成功后 `CancelAsync` 会被忽略**：资源要继续给正在运行的游戏用，等 `ProcessExitedAsync` 或启动失败再回收。
+6. `PrepareAsync` / `CommitAsync` 在宿主内部**串行执行**（共享同一套 spawn 文件）：A 局的写盘不会覆盖 B 局的写盘，
+   被取消的写盘会在返回时抛 `InvalidOperationException`，请按失败处理。
+7. 只有「正在运行的那次尝试」的进程退出才会结束本局：旧对局的进程退出不会清掉新房间正在准备的尝试。
 
 ---
 
@@ -169,6 +173,9 @@ public sealed record OnlineRoomSnapshot(
     ImmutableArray<RelayEndpoint> KnownRelays);
 ```
 
+- 宿主在 `TryBegin` 时**冻结**一份写盘数据（地图、种子、侧数、真人阵营/颜色/队伍/出生点、AI、队伍出生映射、游戏选项），
+  `PrepareAsync` 只用这份冻结数据：之后房间里的编辑不会影响本局已写出的文件。
+- 提交时还会比对一次冻结数据指纹：地图/阵营/队伍/选项/AI 在准备期间被改动会直接作废本局（`RoomChanged`）。
 - 宿主只在**房主变化、真人集合变化、选中隧道变化**时作废本局；聊天、就绪开关、重复广播不会。
 - 你自己新增的准备字段（例如 Oreo 的选项）如果也要求开局前一致，请在 `StartAsync` 里锁定它们，并在 `ReceiveAsync` 中发现变化时主动 `CancelAsync`——宿主不知道这些字段。
 - `Revision` 是单调递增的整数，不要跨房间复用。
@@ -186,9 +193,12 @@ public sealed record OnlineSpawnPlan(
     RelayEndpoint? Tunnel);               // null 表示不写 [Tunnel] 段
 ```
 
-- `SourceOrder`：**所有端必须一致**，宿主用它解析随机阵营/颜色（同一随机种子 + 同一顺序 → 结果一致）。
-- `MultiOrder`：按你游戏的 `Multi1..N` 语义给出；宿主会覆盖默认的「按颜色升序」，缺人则写盘直接失败（说明快照过期）。
-- `Peers`：一人一条。多人局填隧道节点下的 `Ip/Port`；`Tunnel` 非 null 时宿主写 `[Tunnel]` 段，`Tunnel` 为 null 时省略。
+- `SourceOrder`：**所有端必须一致**，并且它就是写盘顺序——出生存点由
+  `PlayerHouseInfo.RandomizeStart` 按传入顺序消耗共享随机数分配，顺序不同各端会算出不同出生点。
+  宿主因此固定用 `SourceOrder` 调 `WriteSpawnIni` / `WriteMap`，随机阵营/颜色也用同一顺序解析。
+- `MultiOrder`：**只用于 Multi1..N 映射**（覆盖默认的「按颜色升序」），不参与出生点分配；缺人则写盘直接失败（说明快照过期）。
+- `Peers`：必须逐人覆盖 `SourceOrder` 里的每个名字，缺任何一个 `PrepareAsync` 会抛异常而不是写成 0 端口。
+- `Peers` 里的端点：多人局填隧道节点下的 `Ip/Port`；`Tunnel` 非 null 时宿主写 `[Tunnel]` 段，`Tunnel` 为 null 时省略。
 - AI 由宿主从房间状态补写，不需要放进 `Peers` / `MultiOrder`。
 
 三人房（房主 Z、玩家 A、B）示例，与提案中的表一致：
@@ -205,8 +215,10 @@ public sealed record OnlineSpawnPlan(
 
 ## 7. 隧道编号
 
-- `AllocateAsync` 返回的 `RelaySlot.RawId` **已经是合法端口**（`0..65535`）。宿主在读取隧道响应时做了 `& 0xFFFF` 还原，并丢弃非法/重复项。
-- 不要再对 `RawId` 做二次整数转换或取反；把它当 UDP 端口用即可。判重、配对仍可用它（规范值稳定且唯一）。
+- `AllocateAsync` 返回的 `RelaySlot.RawId` **已经是可用编号**：宿主读取隧道响应时，只把 `-32768..-1` 还原为
+  `32768..65535`，其余按原值使用；越界（`< -32768` 或 `> 65535`）、`0`、重复项一律丢弃。
+  因此合法范围是 `1..65535`（`1..1023` 也保留给适配器，宿主不再做「端口下限」过滤）。
+- 不要再对 `RawId` 做二次整数转换或取反；把它当编号/端口用即可。判重、配对仍可用它（规范值稳定且唯一）。
 - 数量不足时宿主抛异常，`AllocateAsync` 内部已按当前选中节点申请；需要换节点请提示玩家手动选择后重开本局。
 
 ---
@@ -353,7 +365,7 @@ public sealed class OreoOnlineGameAdapter : IOnlineGameAdapter
 | `OnlineGameAdapter/1` 能力串 | `PluginApi.CurrentVersion = 3` + `ApiVersion = 3` | 宿主加载插件前已有版本闸门，自定义串是重复机制 |
 | `CommitAsync` 返回 `bool` | 返回 `LaunchOutcome(bool Committed, string? Reason)` | 失败原因要能展示给玩家 |
 | `LaunchEnd.ProcessExited` | 拆成独立回调 `ProcessExitedAsync(attemptId, exitCode)` | 携带退出码，并能区分「未开局的回滚」与「打完退出」 |
-| `RawId` 为原始编号 | `RawId` 已是 `0..65535` 的合法端口 | 隧道服务的有符号 16 位序列化在宿主侧统一还原，不应让每个游戏各做一遍 |
+| `RawId` 为原始编号 | `RawId` 已是 `1..65535` 的可用编号 | 隧道服务的有符号 16 位序列化在宿主侧统一还原（只还原负数，越界/0/重复丢弃），不应让每个游戏各做一遍 |
 
 ---
 
@@ -365,3 +377,5 @@ public sealed class OreoOnlineGameAdapter : IOnlineGameAdapter
 - **`CommitAsync` 返回失败时不要改走内置启动**：房间状态已经变化，正确做法是提示玩家重新开始。
 - **别把 UI 操作放到后台线程**：`Commit` 会切回 UI 线程，`Report` 也是；你自己的窗口/页面操作用 `InvokeAsync`。
 - **别在 `DisposeAsync` 里假设对局已结束**：对局运行中离房时，宿主会先给 `ProcessExitedAsync` 再释放会话。
+- **别指望 `CancelAsync` 能撤销已提交的对局**：提交成功后取消会被静默忽略，这是有意为之。
+- **别把 `MultiOrder` 当成写盘顺序**：它只影响 MultiN 映射，写盘固定用 `SourceOrder`（否则各端出生点会不一致）。

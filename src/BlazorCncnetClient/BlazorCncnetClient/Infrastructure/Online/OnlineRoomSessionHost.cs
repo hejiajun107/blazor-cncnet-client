@@ -28,6 +28,12 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
     private Attempt? _current;
     private bool _hostStartRunning;
 
+    /// <summary>写盘与启动的串行闸门（共享同一套 spawn 文件，两次尝试不能交错写）。</summary>
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    /// <summary>当前正在运行游戏进程的那次尝试；只有它对应的进程退出才结束本局。</summary>
+    private Guid? _runningAttemptId;
+
     /// <summary>
     /// 对局已启动但玩家先离房时，会话与本局资源要推迟到进程退出后再回收
     /// （适配器可能仍持有游戏正在使用的 UDP 桥，提前关闭会导致对局断线）。
@@ -162,21 +168,38 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         }
         else if (attempt is not null)
         {
-            _ = EndAttemptAsync(attempt, LaunchEnd.Disposed, notifySession: true);
+            CancelToken(attempt);
+            _ = EndAttemptAsync(attempt, LaunchEnd.Disposed, null);
         }
     }
 
     private async Task EndThenDisposeAsync(Attempt? attempt, IOnlineRoomSession session)
     {
         if (attempt is not null)
-            await EndAttemptAsync(attempt, LaunchEnd.Disposed, notifySession: true).ConfigureAwait(false);
+        {
+            CancelToken(attempt);
+            await EndAttemptAsync(attempt, LaunchEnd.Disposed, session).ConfigureAwait(false);
+        }
         await DisposeSessionAsync(session).ConfigureAwait(false);
+    }
+
+    private static void CancelToken(Attempt attempt)
+    {
+        try
+        {
+            attempt.Cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 已释放，忽略
+        }
     }
 
     /// <summary>房间快照更新：检查本局是否已因成员/房主/节点变化失效。</summary>
     public void UpdateSnapshot(OnlineRoomSnapshot snapshot)
     {
         Attempt? stale = null;
+        IOnlineRoomSession? session = null;
         lock (_gate)
         {
             OnlineRoomSnapshot? previous = _snapshot;
@@ -186,6 +209,7 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
                 IsMaterialChange(previous, snapshot))
             {
                 stale = _current;
+                session = _session;
                 _current = null;
                 _hostStartRunning = false;
             }
@@ -194,7 +218,8 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         if (stale is not null)
         {
             Log.Information("房间状态变化，取消本机开局尝试 {AttemptId}", stale.Id);
-            _ = EndAttemptAsync(stale, LaunchEnd.RoomChanged, notifySession: true);
+            CancelToken(stale);
+            _ = EndAttemptAsync(stale, LaunchEnd.RoomChanged, session);
         }
     }
 
@@ -274,59 +299,74 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
     }
 
     /// <summary>游戏进程退出：通知适配器并释放本局资源（释放后即可开下一局）。</summary>
+    /// <remarks>
+    /// 只结束「正在运行的那次尝试」：旧对局的进程退出不能清掉新房间/新会话里正在准备的尝试。
+    /// </remarks>
     public void NotifyProcessExited(int exitCode)
     {
-        Attempt? attempt;
-        IOnlineRoomSession? session;
-        List<(Attempt Attempt, IOnlineRoomSession Session)> deferred;
+        Attempt? attempt = null;
+        IOnlineRoomSession? session = null;
+        (Attempt Attempt, IOnlineRoomSession Session)? deferred = null;
+
         lock (_gate)
         {
-            attempt = _current;
-            session = _session;
-            _current = null;
-            _hostStartRunning = false;
-            deferred = new List<(Attempt, IOnlineRoomSession)>(_deferredLaunches);
-            _deferredLaunches.Clear();
-        }
+            Guid? running = _runningAttemptId;
+            _runningAttemptId = null;
 
-        if (attempt is not null)
-        {
-            if (session is not null && attempt.Committed)
+            if (running is null)
+                return; // 没有本机运行中的对局：与适配器无关（例如内置开局的进程退出）
+
+            if (_current is not null && _current.Id == running)
             {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        await session.ProcessExitedAsync(attempt.Id, exitCode).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Error(ex, "在线开局适配器处理进程退出失败（{AttemptId}）", attempt.Id);
-                    }
-                });
+                attempt = _current;
+                session = _session;
+                _current = null;
+                _hostStartRunning = false;
             }
 
-            // 进程已退出：只回收资源，不再把「已运行过的一局」当作失败结束上报
-            _ = EndAttemptAsync(attempt, LaunchEnd.Disposed, notifySession: false);
+            for (int i = _deferredLaunches.Count - 1; i >= 0; i--)
+            {
+                if (_deferredLaunches[i].Attempt.Id == running)
+                {
+                    deferred = _deferredLaunches[i];
+                    _deferredLaunches.RemoveAt(i);
+                    break;
+                }
+            }
         }
 
-        // 玩家先离房、对局仍在跑的情况：到这里才回收会话
-        foreach ((Attempt deferredAttempt, IOnlineRoomSession deferredSession) in deferred)
+        // 进程退出后回收会话（玩家可能已离房，此时会话被推迟到这里）
+        if (deferred is { } deferredPair)
         {
             _ = Task.Run(async () =>
             {
-                try
-                {
-                    await deferredSession.ProcessExitedAsync(deferredAttempt.Id, exitCode).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "在线开局适配器处理进程退出失败（{AttemptId}）", deferredAttempt.Id);
-                }
-
-                await EndAttemptAsync(deferredAttempt, LaunchEnd.Disposed, notifySession: false).ConfigureAwait(false);
-                await DisposeSessionAsync(deferredSession).ConfigureAwait(false);
+                await NotifyExitAsync(deferredPair.Session, deferredPair.Attempt.Id, exitCode).ConfigureAwait(false);
+                await EndAttemptAsync(deferredPair.Attempt, LaunchEnd.Disposed, null).ConfigureAwait(false);
+                await DisposeSessionAsync(deferredPair.Session).ConfigureAwait(false);
             });
+            return;
+        }
+
+        if (attempt is null || session is null)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            await NotifyExitAsync(session, attempt.Id, exitCode).ConfigureAwait(false);
+            // 进程已退出：只回收资源，不再把「已运行过的一局」当作失败结束上报
+            await EndAttemptAsync(attempt, LaunchEnd.Disposed, null).ConfigureAwait(false);
+        });
+    }
+
+    private static async Task NotifyExitAsync(IOnlineRoomSession session, Guid attemptId, int exitCode)
+    {
+        try
+        {
+            await session.ProcessExitedAsync(attemptId, exitCode).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "在线开局适配器处理进程退出失败（{AttemptId}）", attemptId);
         }
     }
 
@@ -343,9 +383,11 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
 
         foreach ((Attempt attempt, IOnlineRoomSession session) in deferred)
         {
-            _ = EndAttemptAsync(attempt, LaunchEnd.Disposed, notifySession: false);
+            _ = EndAttemptAsync(attempt, LaunchEnd.Disposed, null);
             _ = DisposeSessionAsync(session);
         }
+
+        _writeGate.Dispose();
     }
 
     // ── IOnlineRoomHost ──
@@ -367,6 +409,9 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
             if (gameId.HasValue)
                 _room.UseOnlineGameId(gameId.Value);
 
+            // 先冻结写盘数据（地图未选会抛），再建取消令牌，避免异常路径泄漏 CTS
+            RoomLaunchData data = _room.CaptureLaunchData();
+
             var cts = new CancellationTokenSource();
             if (timeout > TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
                 cts.CancelAfter(timeout);
@@ -377,6 +422,7 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
                 GameId = id,
                 Revision = revision,
                 Snapshot = _snapshot,
+                Data = data,
                 Cancellation = cts,
             };
             _current = attempt;
@@ -417,19 +463,45 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         }
     }
 
-    public ValueTask<PreparedSpawn> PrepareAsync(Guid attemptId, OnlineSpawnPlan plan)
+    public async ValueTask<PreparedSpawn> PrepareAsync(Guid attemptId, OnlineSpawnPlan plan)
     {
-        Attempt attempt;
-        lock (_gate)
-            attempt = RequireLiveAttempt(attemptId);
-
-        PreparedSpawn prepared = _room.PrepareOnlineSpawn(plan, attempt.GameId, attempt.Id);
-        lock (_gate)
+        // 写盘串行化：共享的是同一套 spawn 文件，两次尝试并发写会让后完成的旧写入覆盖新局
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            attempt.Prepared = true;
-            attempt.PreparedSpawn = prepared;
+            Attempt attempt;
+            lock (_gate)
+                attempt = RequireLiveAttempt(attemptId);
+
+            PreparedSpawn prepared;
+            try
+            {
+                prepared = _room.PrepareOnlineSpawn(attempt.Data, plan, attempt.GameId, attempt.Id);
+            }
+            finally
+            {
+                // 写完再确认本局仍然有效：若期间被取消/换局，本次写入的内容已被下一次写入覆盖或即将被覆盖
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_current, attempt) || attempt.Ended)
+                        attempt.Prepared = false;
+                }
+            }
+
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_current, attempt) || attempt.Ended)
+                    throw new InvalidOperationException("开局尝试已失效。");
+                attempt.Prepared = true;
+                attempt.PreparedSpawn = prepared;
+            }
+
+            return prepared;
         }
-        return new ValueTask<PreparedSpawn>(prepared);
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     public ValueTask SendAsync(string command, string arguments, CancellationToken cancellation)
@@ -449,71 +521,94 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         _dispatcher.Post(() => _room.ShowOnlineNotice(notice));
     }
 
-    public ValueTask<LaunchOutcome> CommitAsync(Guid attemptId, string? startArguments)
+    public async ValueTask<LaunchOutcome> CommitAsync(Guid attemptId, string? startArguments)
     {
-        Attempt attempt;
-        bool isHost;
-        bool stale;
-        lock (_gate)
+        // 与写盘共用一把锁：保证「写盘 → 校验 → 发 START → 启动」不会被另一局的写盘穿插
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            if (_current is null || _current.Id != attemptId || _current.Ended)
-                return new ValueTask<LaunchOutcome>(LaunchOutcome.Fail("开局尝试已失效。"));
-
-            attempt = _current;
-            isHost = _room.OnlineIsHost;
-            if (attempt.Committed)
-                return new ValueTask<LaunchOutcome>(LaunchOutcome.Success); // 重复提交幂等
-            if (!attempt.Prepared)
-                return new ValueTask<LaunchOutcome>(LaunchOutcome.Fail("开局文件尚未准备完成。"));
-
-            stale = _snapshot is null || IsMaterialChange(attempt.Snapshot, _snapshot);
-            if (stale)
-                _current = null;
-            else
-                attempt.Committed = true;
-        }
-
-        if (stale)
-        {
-            // 房间状态已变化：作废本局，禁止改用默认启动
-            _ = EndAttemptAsync(attempt, LaunchEnd.RoomChanged, notifySession: true);
-            return new ValueTask<LaunchOutcome>(LaunchOutcome.Fail("房间状态已变化，请重新开始。"));
-        }
-
-        if (isHost && startArguments is not null)
-            _room.SendOnlineCommand("START", startArguments);
-
-        if (!_room.CommitOnlineLaunch(attempt.Id))
-        {
-            attempt.Committed = false;
+            Attempt attempt;
+            IOnlineRoomSession? session;
+            bool isHost;
+            bool stale;
             lock (_gate)
             {
-                if (ReferenceEquals(_current, attempt))
-                    _current = null;
-            }
-            _ = EndAttemptAsync(attempt, LaunchEnd.LaunchFailed, notifySession: true);
-            return new ValueTask<LaunchOutcome>(LaunchOutcome.Fail("游戏进程启动失败。"));
-        }
+                if (_current is null || _current.Id != attemptId || _current.Ended)
+                    return LaunchOutcome.Fail("开局尝试已失效。");
 
-        return new ValueTask<LaunchOutcome>(LaunchOutcome.Success);
+                attempt = _current;
+                session = _session;
+                isHost = _room.OnlineIsHost;
+                if (attempt.Committed)
+                    return LaunchOutcome.Success; // 重复提交幂等
+
+                if (!attempt.Prepared)
+                    return LaunchOutcome.Fail("开局文件尚未准备完成。");
+
+                stale = _snapshot is null
+                    || IsMaterialChange(attempt.Snapshot, _snapshot)
+                    || IsLaunchDataChanged(attempt);
+                if (stale)
+                    _current = null;
+                else
+                {
+                    attempt.Committed = true;
+                    _runningAttemptId = attempt.Id;
+                }
+            }
+
+            if (stale)
+            {
+                // 房间状态已变化：作废本局，禁止改用默认启动
+                CancelToken(attempt);
+                _ = EndAttemptAsync(attempt, LaunchEnd.RoomChanged, session);
+                return LaunchOutcome.Fail("房间状态已变化，请重新开始。");
+            }
+
+            if (isHost && startArguments is not null)
+                _room.SendOnlineCommand("START", startArguments);
+
+            if (!_room.CommitOnlineLaunch(attempt.Id))
+            {
+                attempt.Committed = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_current, attempt))
+                        _current = null;
+                    _runningAttemptId = null;
+                }
+                CancelToken(attempt);
+                _ = EndAttemptAsync(attempt, LaunchEnd.LaunchFailed, session);
+                return LaunchOutcome.Fail("游戏进程启动失败。");
+            }
+
+            _room.RecordOnlineRecentPlayers();
+            return LaunchOutcome.Success;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
     }
 
     public ValueTask CancelAsync(Guid attemptId, string reason)
     {
         Attempt? attempt;
+        IOnlineRoomSession? session;
         lock (_gate)
         {
-            attempt = _current is not null && _current.Id == attemptId ? _current : null;
-            if (attempt is not null)
-                _current = null;
+            // 已提交的对局不接受取消：资源要继续给游戏用，等进程退出或启动失败再回收
+            if (_current is null || _current.Id != attemptId || _current.Committed)
+                return ValueTask.CompletedTask;
+            attempt = _current;
+            session = _session;
+            _current = null;
         }
-
-        if (attempt is null)
-            return ValueTask.CompletedTask;
 
         if (!string.IsNullOrWhiteSpace(reason))
             _dispatcher.Post(() => _room.ShowOnlineNotice(new RoomNotice(RoomNoticeLevel.Warning, attemptId, reason)));
-        return new ValueTask(EndAttemptAsync(attempt, LaunchEnd.Cancelled, notifySession: true));
+        CancelToken(attempt);
+        return new ValueTask(EndAttemptAsync(attempt, LaunchEnd.Cancelled, session));
     }
 
     // ── 内部流程 ──
@@ -547,19 +642,24 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
 
     private void OnAttemptTimeout(Attempt attempt)
     {
+        IOnlineRoomSession? session;
         lock (_gate)
         {
             if (attempt.Ended || attempt.Committed || !ReferenceEquals(_current, attempt))
                 return;
             _current = null;
+            session = _session;
         }
 
         // 不阻塞计时器线程：放到线程池结束
-        _ = Task.Run(() => EndAttemptAsync(attempt, LaunchEnd.Timeout, notifySession: true));
+        _ = Task.Run(() => EndAttemptAsync(attempt, LaunchEnd.Timeout, session));
     }
 
-    /// <summary>结束一次尝试：释放本局资源（恰好一次），必要时通知适配器。</summary>
-    private async Task EndAttemptAsync(Attempt attempt, LaunchEnd reason, bool notifySession)
+    /// <summary>
+    /// 结束一次尝试：取消令牌、释放本局资源（恰好一次），并把结束原因通知给**发起本局的会话**。
+    /// <paramref name="session"/> 必须由调用方在清空会话之前捕获，否则离房路径拿不到会话。
+    /// </summary>
+    private async Task EndAttemptAsync(Attempt attempt, LaunchEnd reason, IOnlineRoomSession? session)
     {
         lock (_gate)
         {
@@ -579,13 +679,30 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         }
         attempt.TimeoutRegistration = default;
 
+        // 先取消令牌再释放：适配器里的探测/等待任务需要看到取消，否则只能等 Dispose
         try
         {
-            attempt.Cancellation.Dispose();
+            attempt.Cancellation.Cancel();
         }
         catch (ObjectDisposedException)
         {
             // 忽略
+        }
+
+        if (reason != LaunchEnd.Timeout)
+        {
+            try
+            {
+                attempt.Cancellation.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 忽略
+            }
+        }
+        else
+        {
+            // 超时回调本身运行在取消回调里，直接 Dispose 会自等待，交给 GC 收尾
         }
 
         foreach (IAsyncDisposable resource in attempt.Resources)
@@ -602,12 +719,6 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         attempt.Resources.Clear();
         _dispatcher.Post(_room.NotifyUiChanged);
 
-        if (!notifySession)
-            return;
-
-        IOnlineRoomSession? session;
-        lock (_gate)
-            session = _session;
         if (session is null)
             return;
 
@@ -673,6 +784,21 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
             && string.Equals(left.Address, right.Address, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>准备期间地图/阵营/队伍/选项/AI 是否被改动（决定是否作废本局）。</summary>
+    private bool IsLaunchDataChanged(Attempt attempt)
+    {
+        try
+        {
+            return !string.Equals(_room.CaptureLaunchData().Fingerprint, attempt.Data.Fingerprint,
+                StringComparison.Ordinal);
+        }
+        catch (InvalidOperationException)
+        {
+            // 地图被清空等：视为开局数据已失效
+            return true;
+        }
+    }
+
     /// <summary>本机一次开局尝试的运行时状态。</summary>
     private sealed class Attempt
     {
@@ -680,6 +806,7 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         public required int GameId { get; init; }
         public required long Revision { get; init; }
         public required OnlineRoomSnapshot Snapshot { get; init; }
+        public required RoomLaunchData Data { get; init; }
         public required CancellationTokenSource Cancellation { get; init; }
         public CancellationTokenRegistration TimeoutRegistration { get; set; }
         public List<IAsyncDisposable> Resources { get; } = new();
@@ -699,7 +826,7 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
 internal interface IOnlineRoomLauncher
 {
     /// <summary>按适配器给出的计划写盘，返回两份最终文件路径。</summary>
-    PreparedSpawn Prepare(OnlineSpawnPlan plan, int gameId, Guid attemptId);
+    PreparedSpawn Prepare(RoomLaunchData data, OnlineSpawnPlan plan, int gameId, Guid attemptId);
 
     /// <summary>复用已准备好的文件启动游戏（导航到加载页 + 启动进程）。</summary>
     bool Commit(Guid attemptId);

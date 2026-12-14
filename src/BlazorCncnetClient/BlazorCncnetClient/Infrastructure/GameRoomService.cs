@@ -2267,12 +2267,79 @@ namespace BlazorCncnetClient.Infrastructure
             return slots.MoveToImmutable();
         }
 
-        /// <summary>按适配器给出的计划写盘（不启动进程、不导航）。</summary>
-        internal PreparedSpawn PrepareOnlineSpawn(OnlineSpawnPlan plan, int gameId, Guid attemptId)
+        /// <summary>
+        /// 冻结本局写盘数据（<c>TryBegin</c> 时调用）：之后房间里的地图/阵营/队伍/选项编辑不影响本局。
+        /// </summary>
+        internal RoomLaunchData CaptureLaunchData()
+        {
+            GameModeMap map = SelectedMap
+                ?? throw new InvalidOperationException(UiText.T("Room.SelectMapFirst", "Please select a map first."));
+
+            var players = new Dictionary<string, PlayerInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (RoomPlayerState state in Players)
+            {
+                players[state.Name] = new PlayerInfo
+                {
+                    Name = state.Name,
+                    SideId = state.Side,
+                    ColorId = state.Color,
+                    StartingLocation = state.Start,
+                    TeamId = state.Team,
+                    Ready = state.Ready,
+                    Port = state.Port,
+                };
+            }
+
+            var aiPlayers = new List<PlayerInfo>(_aiPlayers.Count);
+            foreach (PlayerInfo ai in _aiPlayers)
+            {
+                aiPlayers.Add(new PlayerInfo
+                {
+                    Name = ai.Name,
+                    SideId = ai.SideId,
+                    ColorId = ai.ColorId,
+                    StartingLocation = ai.StartingLocation,
+                    TeamId = ai.TeamId,
+                    IsAI = true,
+                });
+            }
+
+            List<TeamStartMapping> mappings = GetActiveTeamStartMappings();
+            List<GameSessionOption> options = GameOptions.ToList();
+
+            return new RoomLaunchData(
+                map,
+                RandomSeed,
+                SideCount,
+                IsHost,
+                TunnelAddress,
+                TunnelPort,
+                players,
+                aiPlayers,
+                mappings,
+                options,
+                RoomLaunchData.BuildFingerprint(map, RandomSeed, SideCount, players.Values, aiPlayers, mappings, options));
+        }
+
+        /// <summary>记录最近玩家（与内置开局一致，适配器成功提交时调用）。</summary>
+        internal void RecordOnlineRecentPlayers()
+        {
+            try
+            {
+                _userData.AddRecentPlayers(Players.Select(p => p.Name), RoomName);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "记录最近玩家失败");
+            }
+        }
+
+        /// <summary>按适配器给出的计划写盘（不启动进程、不导航），使用 TryBegin 时冻结的数据。</summary>
+        internal PreparedSpawn PrepareOnlineSpawn(RoomLaunchData data, OnlineSpawnPlan plan, int gameId, Guid attemptId)
         {
             IOnlineRoomLauncher launcher = _onlineLauncher
                 ?? throw new InvalidOperationException("游戏启动服务尚未就绪，无法准备开局文件。");
-            return launcher.Prepare(plan, gameId, attemptId);
+            return launcher.Prepare(data, plan, gameId, attemptId);
         }
 
         /// <summary>复用已准备好的文件启动游戏进程。</summary>

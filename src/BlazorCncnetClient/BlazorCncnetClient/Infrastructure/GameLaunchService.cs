@@ -110,71 +110,78 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
     // ── 在线开局适配器：准备 / 提交（IOnlineRoomLauncher） ──
 
     /// <summary>
-    /// 按适配器给出的玩家顺序与端点写 spawn.ini / spawnmap.ini。
-    /// 使用房间当前的冻结数据（地图、种子、AI、队伍、选项）做随机选项解析，不导航、不启动进程。
+    /// 按适配器给出的计划写 spawn.ini / spawnmap.ini（数据来自 TryBegin 时冻结的房间快照）。
     /// </summary>
-    public PreparedSpawn Prepare(OnlineSpawnPlan plan, int gameId, Guid attemptId)
+    /// <remarks>
+    /// 写盘顺序**必须**用 <see cref="OnlineSpawnPlan.SourceOrder"/>：出生存点由
+    /// <c>PlayerHouseInfo.RandomizeStart</c> 按传入顺序消耗共享随机数分配，
+    /// 若按各端不同的 MultiOrder 写入，各端会算出不同的出生点。
+    /// MultiOrder 只用于 MultiN 映射（<c>SpawnWritePolicy</c>）。
+    /// </remarks>
+    PreparedSpawn IOnlineRoomLauncher.Prepare(RoomLaunchData data, OnlineSpawnPlan plan, int gameId, Guid attemptId)
     {
-        GameModeMap gameModeMap = _room.SelectedMap
-            ?? throw new InvalidOperationException(UiText.T("Room.SelectMapFirst", "Please select a map first."));
-
-        var states = new Dictionary<string, RoomPlayerState>(StringComparer.OrdinalIgnoreCase);
-        foreach (RoomPlayerState state in _room.Players)
-            states[state.Name] = state;
+        GameModeMap gameModeMap = data.Map;
 
         var peers = new Dictionary<string, SpawnPeer>(StringComparer.OrdinalIgnoreCase);
         foreach (SpawnPeer peer in plan.Peers)
             peers[peer.Name] = peer;
 
-        // 1. 先按 SourceOrder 排好再解析随机阵营/颜色：各端同一顺序 + 同一随机种子 → 结果一致
+        // 1. 按 SourceOrder 排好再解析随机阵营/颜色：各端同一顺序 + 同一随机种子 → 结果一致
         var sourceOrdered = new List<PlayerInfo>(plan.SourceOrder.Length);
         foreach (string name in plan.SourceOrder)
         {
-            if (!states.TryGetValue(name, out RoomPlayerState? state))
-                throw new InvalidOperationException(string.Format(
+            PlayerInfo frozen = data.Find(name)
+                ?? throw new InvalidOperationException(string.Format(
                     UiText.T("Room.PlayerLeftBeforeLaunch", "Player \"{0}\" is no longer in the room."), name));
             peers.TryGetValue(name, out SpawnPeer? peer);
-            sourceOrdered.Add(ToPlayerInfo(state, peer));
+            sourceOrdered.Add(ToPlayerInfo(frozen, peer));
         }
 
         var roster = MultiplayerOptionResolver.Resolve(
-            sourceOrdered, _room.AIPlayers, _room.SideCount, _room.RandomSeed, gameModeMap);
-        var resolved = new Dictionary<string, PlayerInfo>(StringComparer.OrdinalIgnoreCase);
-        foreach (PlayerInfo player in roster.Players)
-            resolved[player.Name] = player;
+            sourceOrdered, data.AIPlayers, data.SideCount, data.RandomSeed, gameModeMap);
 
-        // 2. 再按 MultiOrder 排成写入顺序（各端可不同，由适配器决定）
-        var writeOrder = new List<PlayerInfo>(plan.MultiOrder.Length);
-        foreach (string name in plan.MultiOrder)
-        {
-            if (resolved.TryGetValue(name, out PlayerInfo? player))
-                writeOrder.Add(player);
-        }
-        if (writeOrder.Count != plan.MultiOrder.Length)
-        {
-            // MultiOrder 里的名字必须都在房间里；缺人说明快照过期，交由适配器取消本局
+        // 2. SourceOrder 必须是本批真人的无重复全排列，Peers 必须逐人覆盖（避免静默漏人或写成 0 端口）
+        if (roster.Players.Count != plan.SourceOrder.Length)
             throw new InvalidOperationException(UiText.T("Room.RosterChanged",
                 "The player list changed while preparing the launch; please try again."));
+        foreach (PlayerInfo player in roster.Players)
+        {
+            if (plan.MultiOrder.Length > 0 && !ContainsName(plan.MultiOrder, player.Name))
+                throw new InvalidOperationException(UiText.T("Room.RosterChanged",
+                    "The player list changed while preparing the launch; please try again."));
+            if (!peers.ContainsKey(player.Name))
+                throw new InvalidOperationException(string.Format(
+                    UiText.T("Room.SpawnPeerMissing", "Missing tunnel endpoint for player \"{0}\"."), player.Name));
         }
 
         var policy = new SpawnWritePolicy(plan.SourceOrder, plan.MultiOrder, plan.WriteSourceIndex);
 
         SpawnIniGenerator.WriteSpawnIni(
-            writeOrder, gameModeMap, _room.RandomSeed, _room.SideCount,
-            gameId, _room.IsHost,
+            roster.Players, gameModeMap, data.RandomSeed, data.SideCount,
+            gameId, data.IsHost,
             plan.Tunnel?.Address ?? string.Empty, plan.Tunnel?.UdpPort ?? 0,
             roster.AIPlayers,
-            teamStartMappings: _room.GetActiveTeamStartMappings(),
-            gameOptions: _room.GameOptions,
+            teamStartMappings: data.TeamStartMappings,
+            gameOptions: data.GameOptions,
             policy: policy);
 
-        SpawnIniGenerator.WriteMap(writeOrder, gameModeMap, _room.GameOptions,
+        SpawnIniGenerator.WriteMap(roster.Players, gameModeMap, data.GameOptions,
             roster.AIPlayers.Count, _spawnMapPatcher);
 
         return new PreparedSpawn(
             ProgramConstants.GamePath,
             SafePath.CombineFilePath(ProgramConstants.GamePath, ProgramConstants.SPAWNER_SETTINGS),
             SafePath.CombineFilePath(ProgramConstants.GamePath, ProgramConstants.SPAWNMAP_INI));
+    }
+
+    private static bool ContainsName(ImmutableArray<string> names, string name)
+    {
+        foreach (string item in names)
+        {
+            if (string.Equals(item, name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>复用已写好的 spawn 文件启动游戏（导航到加载页 + 启动进程），只启动一次。</summary>
@@ -206,18 +213,18 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
         }
     }
 
-    private PlayerInfo ToPlayerInfo(RoomPlayerState state, SpawnPeer? peer)
+    private static PlayerInfo ToPlayerInfo(PlayerInfo frozen, SpawnPeer? peer)
     {
         return new PlayerInfo
         {
-            Name = state.Name,
-            SideId = state.Side,
-            ColorId = state.Color,
-            StartingLocation = state.Start,
-            TeamId = state.Team,
-            Ready = state.Ready,
+            Name = frozen.Name,
+            SideId = frozen.SideId,
+            ColorId = frozen.ColorId,
+            StartingLocation = frozen.StartingLocation,
+            TeamId = frozen.TeamId,
+            Ready = frozen.Ready,
             IPAddress = peer?.Ip ?? "0.0.0.0",
-            Port = peer?.Port ?? state.Port
+            Port = peer?.Port ?? frozen.Port
         };
     }
 
