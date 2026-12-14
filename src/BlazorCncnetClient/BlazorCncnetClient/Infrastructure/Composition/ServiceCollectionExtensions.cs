@@ -123,12 +123,23 @@ internal static class CnCnetClientServiceCollectionExtensions
         // 插件在 RegisterServices 中注册同接口即覆盖（解析时取最后一个注册）。
         services.AddSingleton<IIrcServerListProvider, DefaultIrcServerListProvider>();
         services.AddSingleton<CnCNetManager>(sp =>
-            new CnCNetManager(
+        {
+            var manager = new CnCNetManager(
                 sp.GetRequiredService<IDispatcher>(),
                 sp.GetRequiredService<GameCollection>(),
                 sp.GetRequiredService<CnCNetUserData>(),
                 new Random(),
-                sp.GetRequiredService<IIrcServerListProvider>()));
+                sp.GetRequiredService<IIrcServerListProvider>());
+
+            // 关窗即断开：退出通知可能在 Run() 返不回来时先发，必须尽早停止心跳与消息循环
+            exitNotifier.ApplicationExiting += (_, _) =>
+            {
+                if (manager.IsConnected)
+                    manager.Disconnect();
+            };
+
+            return manager;
+        });
 
         // 隧道服务器（M3.11 D2.3）：刷新/选择隧道列表并为多人对局下发端口；
         // 随 CnCNetManager 连接生命周期单例运行（Connected 自动 Start，懒实例化时若已连接也立即启动）。

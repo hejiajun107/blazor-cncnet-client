@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -43,28 +42,21 @@ namespace CnCNetClient.Online
         private const int SUPPORTED_TUNNEL_VERSION = 2;
         private static readonly TimeSpan tunnelRefreshInterval = TimeSpan.FromSeconds(CURRENT_TUNNEL_PING_INTERVAL);
 
-        private readonly object _refreshLock = new object();
-        private bool _refreshInProgress = false;
+        private readonly SemaphoreSlim refreshGate = new(1, 1);
 
         private readonly IDispatcher dispatcher;
         private readonly CnCNetManager connectionManager;
         /// <summary>插件扩展口：非空时优先使用其返回的隧道列表。</summary>
         private readonly ITunnelListProvider tunnelListProvider;
-        private readonly PeriodicTimer timer;
-        private readonly CancellationTokenSource cts = new();
-        private readonly Stopwatch refreshTimer = Stopwatch.StartNew();
-        private TimeSpan? lastTunnelRefreshTimestamp;
-        private uint skipCount = 0;
-        private bool started = false;
+        private readonly object loopLock = new();
+        private PeriodicTimer timer;
+        private bool disposed;
 
         public TunnelHandler(IDispatcher dispatcher, CnCNetManager connectionManager, ITunnelListProvider tunnelListProvider = null)
         {
             this.dispatcher = dispatcher;
             this.connectionManager = connectionManager;
             this.tunnelListProvider = tunnelListProvider;
-
-            // Drive the update loop at the refresh interval (replaces GameComponent.Update + GameTime).
-            timer = new PeriodicTimer(tunnelRefreshInterval);
 
             connectionManager.Connected += ConnectionManager_Connected;
             connectionManager.Disconnected += ConnectionManager_Disconnected;
@@ -98,15 +90,24 @@ namespace CnCNetClient.Online
         // Replaces the GameComponent.Enabled toggle. Start/stop drive the periodic loop.
         public void Start()
         {
-            if (started) return;
-            started = true;
-            _ = RunUpdateLoopAsync();
+            PeriodicTimer current;
+            lock (loopLock)
+            {
+                if (disposed || timer != null) return;
+                timer = current = new PeriodicTimer(tunnelRefreshInterval);
+            }
+            _ = RunUpdateLoopAsync(current);
         }
 
         public void Stop()
         {
-            started = false;
-            cts.Cancel();
+            PeriodicTimer current;
+            lock (loopLock)
+            {
+                current = timer;
+                timer = null;
+            }
+            current?.Dispose();
         }
 
         private void ConnectionManager_Connected(object sender, EventArgs e) => Start();
@@ -115,72 +116,76 @@ namespace CnCNetClient.Online
 
         private void ConnectionManager_Disconnected(object sender, EventArgs e) => Stop();
 
-        private async Task RunUpdateLoopAsync()
+        private bool IsCurrent(PeriodicTimer current)
         {
+            lock (loopLock)
+                return !disposed && timer == current;
+        }
+
+        private async Task RunUpdateLoopAsync(PeriodicTimer current)
+        {
+            // 每次重连都从完整刷新开始（周期计数属于本次连接，不跨连接复用）。
+            uint cycle = 0;
             try
             {
-                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                while (await current.WaitForNextTickAsync().ConfigureAwait(false))
                 {
-                    if (!started) return;
-                    UpdateTick();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // graceful shutdown
-            }
-        }
-
-        private void UpdateTick()
-        {
-            // Replaces the body of the original `public override void Update(GameTime gameTime)`.
-            // Driven by PeriodicTimer instead of XNA's Game loop.
-            TimeSpan currentTimestamp = refreshTimer.Elapsed;
-            TimeSpan elapsedSinceLastRefresh = lastTunnelRefreshTimestamp.HasValue
-                ? currentTimestamp - lastTunnelRefreshTimestamp.Value
-                : TimeSpan.MaxValue;
-
-            if (elapsedSinceLastRefresh > tunnelRefreshInterval)
-            {
-                if (skipCount % CYCLES_PER_TUNNEL_LIST_REFRESH == 0)
-                {
-                    skipCount = 0;
-                    RefreshTunnelsAsync();
-                }
-                else if (CurrentTunnel != null)
-                {
-                    _ = PingCurrentTunnelAsync(true);
-                }
-
-                lastTunnelRefreshTimestamp = currentTimestamp;
-                skipCount++;
-            }
-        }
-
-        private void RefreshTunnelsAsync()
-        {
-            lock (_refreshLock)
-            {
-                if (_refreshInProgress)
-                    return;
-                _refreshInProgress = true;
-            }
-
-            Task.Run(() =>
-            {
-                try
-                {
-                    List<CnCNetTunnel> tunnels = RefreshTunnels();
-                    dispatcher.Post(() => HandleRefreshedTunnels(tunnels));
-                }
-                finally
-                {
-                    lock (_refreshLock)
+                    if (!IsCurrent(current)) return;
+                    try
                     {
-                        _refreshInProgress = false;
+                        if (cycle == 0)
+                            await RefreshTunnelsAsync(current).ConfigureAwait(false);
+                        else if (CurrentTunnel != null)
+                            await PingCurrentTunnelAsync(true).ConfigureAwait(false);
+
+                        cycle = (cycle + 1) % CYCLES_PER_TUNNEL_LIST_REFRESH;
+                    }
+                    catch (Exception ex)
+                    {
+                        // 单次失败不影响后续轮次
+                        Logger.Log("Tunnel refresh failed, retrying on the next tick: " + ex);
                     }
                 }
-            });
+            }
+            catch (Exception ex)
+            {
+                Logger.Log("Tunnel timer stopped unexpectedly: " + ex);
+            }
+            finally
+            {
+                lock (loopLock)
+                {
+                    if (timer == current)
+                        timer = null;
+                }
+                current.Dispose();
+            }
+        }
+
+        private async Task RefreshTunnelsAsync(PeriodicTimer current)
+        {
+            // 新旧连接不能同时写隧道缓存。Stop 不等待下载或 UI 派发。
+            await refreshGate.WaitAsync().ConfigureAwait(false);
+            List<CnCNetTunnel> tunnels;
+            try
+            {
+                if (!IsCurrent(current))
+                    return;
+                tunnels = await Task.Run(RefreshTunnels).ConfigureAwait(false);
+            }
+            finally
+            {
+                refreshGate.Release();
+            }
+
+            // 旧连接的结果在派发前与 UI 回调内各校验一次，避免覆盖新连接的缓存
+            if (!IsCurrent(current))
+                return;
+            await dispatcher.InvokeAsync(() =>
+            {
+                if (IsCurrent(current))
+                    HandleRefreshedTunnels(tunnels);
+            }).ConfigureAwait(false);
         }
 
         private void HandleRefreshedTunnels(List<CnCNetTunnel> newTunnels)
@@ -415,9 +420,15 @@ namespace CnCNetClient.Online
 
         public void Dispose()
         {
+            lock (loopLock)
+            {
+                if (disposed) return;
+                disposed = true;
+            }
+            connectionManager.Connected -= ConnectionManager_Connected;
+            connectionManager.Disconnected -= ConnectionManager_Disconnected;
+            connectionManager.ConnectionLost -= ConnectionManager_ConnectionLost;
             Stop();
-            timer?.Dispose();
-            cts?.Dispose();
         }
     }
 }

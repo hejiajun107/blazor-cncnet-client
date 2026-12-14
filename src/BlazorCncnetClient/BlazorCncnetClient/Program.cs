@@ -234,6 +234,8 @@ namespace BlazorCncnetClient
                     // .SetTransparent(true)
                     // .SetChromeless(true)
                     // .SetResizable(true)
+                    // 只在原生窗口真正关闭时执行。隐藏窗口或取消关闭不进入退出流程。
+                    .RegisterWindowClosedHandler(_ => exitNotifier.OnWindowClosed())
                     .SetIconFile("wwwroot/favicon.ico")
                     .SetWindowsAppUserModelId("InfiniLore.InfiniFrame.BlazorCNCNetClient")
                     // .Center()
@@ -326,7 +328,7 @@ namespace BlazorCncnetClient
                 windowPlacement?.Persist();
                 windowPlacement?.Dispose();
 
-                // 窗口已关闭（Run 返回），在进程退出前通知订阅方持久化状态。
+                // 宿主异常返回且没有发出 WindowClosed 时兜底（重复调用不会重复通知）。
                 exitNotifier.NotifyExiting();
             }
         }
