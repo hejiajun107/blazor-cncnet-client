@@ -578,6 +578,13 @@ namespace CnCNetClient.Core
         /// </summary>
         public bool ShowDevelopmentBuildWarnings => clientDefinitionsIni.GetBooleanValue(SETTINGS, nameof(ShowDevelopmentBuildWarnings), true);
 
+        /// <summary>
+        /// 该 LocalGame 必须由在线开局适配器接管（专用发行包用）。
+        /// 为 true 时，插件未安装或注册冲突会禁用在线开局与内置 START 并提示玩家，避免用错误的开局流程进游戏。
+        /// Default: false（普通游戏保持原有行为）
+        /// </summary>
+        public bool RequireOnlineGameAdapter => clientDefinitionsIni.GetBooleanValue(SETTINGS, nameof(RequireOnlineGameAdapter), false);
+
         #endregion
 
         #region Network definitions

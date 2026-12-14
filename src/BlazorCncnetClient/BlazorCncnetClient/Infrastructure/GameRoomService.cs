@@ -1309,6 +1309,11 @@ namespace BlazorCncnetClient.Infrastructure
             if (Locked && _players.Values.Count(p => !p.Ready && !IsSpectatorSide(p.Side, SideCount)) > 0)
                 throw new InvalidOperationException(UiText.T("Room.PlayersNotReady", "Some players are not ready yet."));
 
+            // 发行包要求必须有适配器却没装上：不走内置开局，明确报错
+            if (_online.IsAdapterMissing)
+                throw new InvalidOperationException(UiText.T("Room.AdapterRequired",
+                    "This game requires its online adapter plugin, but no usable adapter was found. Install the plugin and restart the client."));
+
             // 在线开局适配器：通用校验通过后交由适配器会话开局（申请编号 / 准备 / 提交都在会话内完成）
             if (_online.TryBeginHostStart())
                 return;
@@ -2063,6 +2068,14 @@ namespace BlazorCncnetClient.Infrastructure
             if (IsHost || sender != HostName)
                 return;
 
+            // 发行包要求必须有适配器却没装上：拒绝内置 START，避免用错误流程进游戏
+            if (_online.IsAdapterMissing)
+            {
+                AddRoomWarning(UiText.T("Room.AdapterRequiredStart",
+                    "Ignored the host's start request: the online adapter plugin for this game is missing."));
+                return;
+            }
+
             // START 格式：{UniqueGameID};{Name};{ip}:{port};...（M3.11：多人局 ip 为隧道服务器地址）
             string[] parts = args.Split(';', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 1 || !int.TryParse(parts[0], out int gameId))
@@ -2196,6 +2209,14 @@ namespace BlazorCncnetClient.Infrastructure
 
         /// <summary>当前房间是否由在线开局适配器接管。</summary>
         public bool IsOnlineAdapterActive => _online.HasSession;
+
+        /// <summary>
+        /// 发行包要求该游戏必须有适配器，但当前没有可用适配器（未安装/冲突）：禁用开局按钮与内置 START。
+        /// </summary>
+        public bool IsOnlineAdapterMissing => _online.IsAdapterMissing;
+
+        /// <summary>发行包是否声明该 LocalGame 必须由适配器接管（<c>ClientDefinitions.ini</c> 的 <c>RequireOnlineGameAdapter</c>）。</summary>
+        internal bool OnlineAdapterRequired => ClientConfiguration.Instance.RequireOnlineGameAdapter;
 
         /// <summary>登记在线开局的「准备 / 提交」实现（由 <see cref="GameLaunchService"/> 构造时调用）。</summary>
         internal void AttachOnlineLauncher(IOnlineRoomLauncher launcher) => _onlineLauncher = launcher;
