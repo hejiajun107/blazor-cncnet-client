@@ -50,24 +50,6 @@ public sealed class OreoPlugin : ICncNetPlugin
 - 同一个 `LocalGame` 注册多个适配器时，宿主会**全部禁用**并在房间提示，回退内置流程。
 - 适配器是 Scoped：一次房间会话拿一个实例。
 
-### 专用发行包：强制要求适配器
-
-发行方可以声明「这个游戏必须有适配器」，避免玩家漏装插件后用内置流程进游戏：
-
-```ini
-[Settings]
-LocalGame=OREO
-RequireOnlineGameAdapter=yes
-```
-
-为 `yes` 时（默认 `no`，普通游戏行为不变）：
-
-- 没有可用适配器（未安装，或注册冲突）时，**进入房间即提示**、**禁用「开始」按钮**；
-- 房主点开始会抛错而不是回退内置开局；
-- 加入者收到房主的 `START` 会被忽略并提示，不会用内置流程启动；
-- 插件装上并正常解析后，以上限制自动解除。
-
-
 ---
 
 ## 3. 生命周期时序
@@ -373,8 +355,6 @@ public sealed class OreoOnlineGameAdapter : IOnlineGameAdapter
 6. 游戏进程退出 → `ProcessExitedAsync` 收到正确退出码，可以立刻开下一局。
 7. 隧道节点不可用 → 房间出现错误提示，回退到「请换节点/重试」，不出现负端口或 0 端口。
 8. 同一 `LocalGame` 注册两个适配器 → 房间提示冲突并回退内置开局（用于验证部署错误可见）。
-9. 专用发行包（`RequireOnlineGameAdapter=yes`）：不装插件时进房间有提示、「开始」禁用、手动触发也不启动；
-   装上插件后限制解除；普通发行包（`no`）行为完全不变。
 
 ---
 

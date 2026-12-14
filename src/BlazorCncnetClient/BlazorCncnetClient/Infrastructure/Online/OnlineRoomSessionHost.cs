@@ -60,13 +60,6 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
         }
     }
 
-    /// <summary>
-    /// 发行包要求该 LocalGame 必须由适配器接管（<c>RequireOnlineGameAdapter=yes</c>），
-    /// 但当前没有可用适配器（未安装或注册冲突）：此时不得回退内置开局。
-    /// </summary>
-    public bool IsAdapterMissing
-        => _room.OnlineAdapterRequired && _registry.Resolve(_room.OnlineLocalGameId) is null;
-
     /// <summary>是否有进行中的本机开局尝试（UI 可据此禁用「开始」按钮）。</summary>
     public bool IsBusy
     {
@@ -99,16 +92,7 @@ internal sealed class OnlineRoomSessionHost : IOnlineRoomHost, IDisposable
 
         IOnlineGameAdapter? adapter = _registry.Resolve(localGameId);
         if (adapter is null)
-        {
-            if (_room.OnlineAdapterRequired)
-            {
-                // 发行包声明必须有适配器：不给内置开局留后门，进入房间就明确告知
-                _room.ShowOnlineNotice(new RoomNotice(RoomNoticeLevel.Error, null,
-                    $"该游戏必须由在线开局插件接管，但未检测到可用适配器（LocalGame \"{localGameId}\"），已禁用开局。" +
-                    " 请安装对应插件后重启客户端。"));
-            }
             return;
-        }
 
         IOnlineRoomSession session;
         try

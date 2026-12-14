@@ -35,9 +35,6 @@ public interface IGameRoomService
     /// <summary>是否有进行中的在线开局尝试（适配器接管的房间在准备期间应禁用「开始」按钮）。</summary>
     bool IsOnlineLaunchBusy => false;
 
-    /// <summary>发行包要求该游戏必须有在线开局适配器，但当前缺失（应禁用「开始」按钮）。</summary>
-    bool IsOnlineAdapterMissing => false;
-
     bool IsJoined { get; }
     string RoomName { get; }
     int MaxPlayers { get; }
