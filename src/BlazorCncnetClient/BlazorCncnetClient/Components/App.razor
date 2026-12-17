@@ -67,8 +67,6 @@
         {
             _themeRevealed = true;
             await JS.InvokeVoidAsync("cncnet.revealApp");
-            // 启动闪屏仍在显示时预热 View Transition 管线，真正的第一次切页就不会有首次开销。
-            _ = JS.InvokeVoidAsync("cncnet.warmPageTransition");
             // 闪屏覆盖期间内部先渲染一次遭遇战页，把首次构建/布局成本提前付掉。
             if (EnableWarmNavigation)
                 _ = WarmSkirmishPageAsync();

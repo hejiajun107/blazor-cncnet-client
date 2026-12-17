@@ -116,20 +116,6 @@
         document.documentElement.removeAttribute('data-theme-pending');
     }
 
-    // 启动时先跑一次空过渡，预热 WebView 的 View Transition 管线（首次过渡的初始化开销较大），
-    // 等真正第一次切页时就不会因为“首次合成快照/分配图层”而卡一下。
-    function warmPageTransition() {
-        if (typeof document.startViewTransition !== 'function') return;
-        try {
-            const transition = document.startViewTransition(() => { });
-            // 只做快照/管线初始化，不保留动画覆盖层。
-            void transition.ready.then(() => transition.skipTransition()).catch(() => { });
-            void transition.finished.catch(() => { });
-        } catch {
-            // 不支持或被禁用时忽略
-        }
-    }
-
     // 启动时把遭遇战页要用的图标/地图预览预取并解码，避免第一次进入时
     // 在过渡动画期间集中发生图片下载/解码导致掉帧（第二次进入不卡正是因为有缓存）。
     async function prewarmImages(urls) {
@@ -147,11 +133,12 @@
         }));
     }
 
-    // 遭遇战页较重，挂载到 DOM 时若立即开始滑入，动画会在布局/首绘期间就快跑完，
-    // 用户看到的是“直接出现”。这里等首屏绘制完成后再触发滑入，保证动效可见。
+    // 所有页面统一采用纯 transform 的页内滑入（不再使用 View Transition 整页快照）。
+    // 页面挂载到 DOM 时若立即开始滑入，动画会在首次布局/首绘期间就快跑完，
+    // 用户看到的是“直接出现”；这里等首屏绘制完成后再触发滑入，保证动效可见且不与布局争帧。
     function startPageSlide() {
         const page = document.querySelector('.shell > [data-client-page]');
-        if (!page || page.dataset.clientPage !== '/skirmish' || !page.classList.contains('page-slide-pending'))
+        if (!page || !page.classList.contains('page-slide-pending'))
             return;
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (!page.isConnected || !page.classList.contains('page-slide-pending'))
@@ -160,76 +147,6 @@
             void page.offsetWidth; // 强制重排，确保新加的动画从头开始
             page.classList.add('page-slide');
         }));
-    }
-
-    let skipPageTransition;
-
-    function beginPageTransition(path, backwards) {
-        skipPageTransition?.();
-        const root = document.documentElement;
-        const pageSelector = '.shell > [data-client-page]';
-        const outgoing = document.querySelector(pageSelector);
-        if (!outgoing || typeof document.startViewTransition !== 'function' ||
-            root.hasAttribute('data-theme-pending') || document.hidden ||
-            document.querySelector('.msgbox-overlay') ||
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-            return;
-
-        return new Promise(resumeNavigation => {
-            let transition;
-            let finishUpdate;
-            const updated = new Promise(resolve => { finishUpdate = resolve; });
-            const observer = new MutationObserver(() => {
-                const incoming = document.querySelector(pageSelector);
-                if (incoming === outgoing) return;
-                if (incoming?.dataset.clientPage !== path || document.querySelector('.msgbox-overlay')) {
-                    skip();
-                    return;
-                }
-
-                // Capture the new page at full opacity, before its entry animations run.
-                incoming.setAttribute('data-entry-captured', '');
-                incoming.querySelectorAll('.page-anim').forEach(element => {
-                    element.setAttribute('data-entry-captured', '');
-                });
-                observer.disconnect();
-                finishWaiting();
-            });
-            const timeout = setTimeout(() => skip(), 450);
-            const finishWaiting = () => {
-                observer.disconnect();
-                clearTimeout(timeout);
-                finishUpdate();
-            };
-            const finish = () => {
-                finishWaiting();
-                resumeNavigation();
-                if (skipPageTransition === skip) {
-                    delete root.dataset.pageTransition;
-                    skipPageTransition = undefined;
-                }
-            };
-            const skip = () => {
-                transition?.skipTransition();
-                finish();
-            };
-
-            try {
-                root.dataset.pageTransition = backwards ? 'back' : 'forward';
-                skipPageTransition = skip;
-                transition = document.startViewTransition(() => {
-                    if (skipPageTransition === skip)
-                        observer.observe(document.body, { childList: true, subtree: true });
-                    // Let Blazor navigate once the outgoing page has been captured.
-                    resumeNavigation();
-                    return updated;
-                });
-                void transition.ready.catch(() => {});
-                void transition.finished.then(finish, finish);
-            } catch {
-                finish();
-            }
-        });
     }
 
     /* ── 插件资源注入（F4：外部插件目录的 css/js，经 GameContentServer 伺服） ────
@@ -989,7 +906,7 @@
         });
     }
 
-    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, warmPageTransition, prewarmImages, startPageSlide, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, iconSelectWheel, iconSelectWheelOff, now: browserNow, afterPaint, waitForPage };
+    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, prewarmImages, startPageSlide, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, iconSelectWheel, iconSelectWheelOff, now: browserNow, afterPaint, waitForPage };
 })();
 
 // ── 回放文件拖放导入（主菜单）─────────────────────────────────

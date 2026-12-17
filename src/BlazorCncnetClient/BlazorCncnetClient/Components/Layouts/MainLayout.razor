@@ -23,7 +23,8 @@
 <ReplaceableComponent Key="layout.background" />
 
 <div class="shell">
-    <div class="page-anim @(GetPagePath(Nav.Uri) == "/skirmish" ? "page-slide-pending" : "")" data-client-page="@GetPagePath(Nav.Uri)" @key="Nav.Uri">
+    <div class="page-anim page-slide-pending" data-client-page="@GetPagePath(Nav.Uri)"
+         data-nav-dir="@(_navBackwards ? "back" : "fwd")" @key="Nav.Uri">
         <CascadingValue Name="SettingsReturnUri" Value="@_settingsReturnUri">
             @Body
         </CascadingValue>
@@ -50,9 +51,11 @@
 
 @code {
     private string _settingsReturnUri = "/menu";
-    private IDisposable? _pageNavigationRegistration;
     private string _currentPagePath = "/";
     private string? _previousPagePath;
+    private bool _navBackwards;
+    // 每次路由变化（含首次加载）都需要在首帧后触发页内滑入动画。
+    private bool _pendingSlide = true;
 
     /// <summary>文案查表（Resx / 原版 Translation.ini），缺失时用英文原文兜底。</summary>
     private static string T(string key, string fallback) => UiText.T(key, fallback);
@@ -81,9 +84,22 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        // 页内滑入统一在首帧绘制后由 JS 触发（不依赖 View Transition 整页快照）。
+        if (_pendingSlide)
+        {
+            _pendingSlide = false;
+            try
+            {
+                await JS.InvokeVoidAsync("cncnet.startPageSlide");
+            }
+            catch
+            {
+                // WebView 未就绪时忽略，页面仍正常显示
+            }
+        }
+
         if (firstRender)
         {
-            _pageNavigationRegistration = Nav.RegisterLocationChangingHandler(BeginPageTransitionAsync);
             // 主菜单音乐（原版 [General] MainMenuTheme，贯穿客户端各页面播放）
             await SyncMenuMusicAsync();
             // 界面音效（原版 XNAUI 按钮/复选框/下拉框 + 房间/大厅事件音效）
@@ -114,8 +130,11 @@
         string path = GetPagePath(e.Location);
         if (path != _currentPagePath)
         {
+            // 与旧版 View Transition 的 backwards 判断保持一致：返回主菜单或回到上一页视为后退。
+            _navBackwards = path == "/menu" || path == _previousPagePath;
             _previousPagePath = _currentPagePath;
             _currentPagePath = path;
+            _pendingSlide = true;
         }
         RememberSettingsReturnUri(e.Location);
         _ = InvokeAsync(SyncMenuMusicAsync);
@@ -123,43 +142,6 @@
 
     private string GetPagePath(string location)
         => "/" + Nav.ToBaseRelativePath(location).Split('?', '#')[0].Trim('/').ToLowerInvariant();
-
-    private async ValueTask BeginPageTransitionAsync(LocationChangingContext context)
-    {
-        // 启动预热导航对用户不可见，不需要也不应该播放页面过渡。
-        if (Loading.IsWarmingUp)
-            return;
-
-        string target = Nav.ToAbsoluteUri(context.TargetLocation).AbsoluteUri;
-        if (!target.StartsWith(Nav.BaseUri, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        string from = GetPagePath(Nav.Uri);
-        string to = GetPagePath(target);
-        if (from == to || from == "/" || to == "/"
-            || from.EndsWith("/loading", StringComparison.Ordinal)
-            || to.EndsWith("/loading", StringComparison.Ordinal))
-            return;
-
-        // 遭遇战页内容重，View Transition 会把整页栅格化成快照，动画期间明显掉帧。
-        // 该页跳过快照，改用纯 transform 的页内滑入（.page-slide，无透明度变化 → 不黑闪、不栅格化截图）。
-        if (from == "/skirmish" || to == "/skirmish")
-            return;
-
-        bool backwards = to == "/menu" || to == _previousPagePath;
-        try
-        {
-            await JS.InvokeVoidAsync("cncnet.beginPageTransition", context.CancellationToken, to, backwards);
-        }
-        catch (OperationCanceledException)
-        {
-            // A newer navigation can replace this one while the old page is captured.
-        }
-        catch (JSException)
-        {
-            // Navigation can still proceed if the WebView cannot start a transition.
-        }
-    }
 
     private void RememberSettingsReturnUri(string location)
     {
@@ -247,7 +229,6 @@
 
     public void Dispose()
     {
-        _pageNavigationRegistration?.Dispose();
         ThemeProvider.ThemeChanged -= OnThemeChanged;
         Mon.StateChanged -= OnMonStateChanged;
         Mon.Notification -= OnMonNotification;

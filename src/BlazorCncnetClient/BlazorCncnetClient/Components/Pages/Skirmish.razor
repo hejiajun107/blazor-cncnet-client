@@ -624,13 +624,6 @@ else
         OnChanged();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        // 首屏绘制完成后再触发页内滑入（该页跳过了 View Transition 快照）。
-        if (firstRender)
-            await JS.InvokeVoidAsync("cncnet.startPageSlide");
-    }
-
     private static List<ColorOption> LoadColorsSafe()
     {
         List<ColorOption> colors;
