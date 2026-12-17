@@ -623,6 +623,7 @@
        · 切换主题/进出主菜单用音量渐变，避免突兀。 */
     let _menuMusic = null;
     let _menuMusicFade = null;
+    let _menuMusicStopTimer = null;
     let _menuMusicAwaitingGesture = false;
 
     function menuMusic() {
@@ -630,6 +631,16 @@
             _menuMusic = new Audio();
             _menuMusic.loop = true;
             _menuMusic.preload = 'auto';
+            // 兜底：个别环境若未按 loop 属性循环（ended 仍触发），显式回到开头重播。
+            _menuMusic.addEventListener('ended', () => {
+                const el = _menuMusic;
+                if (!el) return;
+                try {
+                    el.currentTime = 0;
+                    const p = el.play();
+                    if (p && p.catch) p.catch(() => {});
+                } catch { /* 忽略 */ }
+            });
         }
         return _menuMusic;
     }
@@ -650,6 +661,8 @@
 
     function playMenuMusic(url, volume) {
         if (!url) { stopMenuMusic(0); return; }
+        // 取消尚未触发的旧停止定时器（快速离开房间再返回时，避免它把重新播放的音乐暂停）。
+        if (_menuMusicStopTimer) { clearTimeout(_menuMusicStopTimer); _menuMusicStopTimer = null; }
         const v = typeof volume === 'number' ? Math.max(0, Math.min(1, volume)) : 0.6;
         const el = menuMusic();
 
@@ -683,11 +696,15 @@
 
     function stopMenuMusic(fadeMs) {
         const el = _menuMusic;
+        if (_menuMusicStopTimer) { clearTimeout(_menuMusicStopTimer); _menuMusicStopTimer = null; }
         if (!el || el.paused) return;
         const ms = typeof fadeMs === 'number' ? fadeMs : 300;
         if (ms <= 0) { el.pause(); el.volume = 0; return; }
         menuMusicFadeTo(0, ms);
-        setTimeout(() => { if (_menuMusic && !_menuMusicFade) _menuMusic.pause(); }, ms + 80);
+        _menuMusicStopTimer = setTimeout(() => {
+            _menuMusicStopTimer = null;
+            if (_menuMusic && !_menuMusicFade) _menuMusic.pause();
+        }, ms + 80);
     }
 
     /* ── 自绘下拉（IconSelect）─────────────────────────────────────

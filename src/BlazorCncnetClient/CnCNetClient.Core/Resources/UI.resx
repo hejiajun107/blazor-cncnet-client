@@ -2383,6 +2383,15 @@ Open the official download page to install it now? (Windows 11 usually ships wit
   <data name="Client:UI:Theme.RaHint" xml:space="preserve">
     <value>Wasteland · industrial terminal</value>
   </data>
+  <data name="Client:UI:Theme.ConsoleName" xml:space="preserve">
+    <value>Console Terminal</value>
+  </data>
+  <data name="Client:UI:Theme.CyberpunkName" xml:space="preserve">
+    <value>Cyberpunk</value>
+  </data>
+  <data name="Client:UI:Theme.OrangeName" xml:space="preserve">
+    <value>Vibrant Orange</value>
+  </data>
   <data name="Client:UI:Launch.ConfigErrorTitle" xml:space="preserve">
     <value>Failed to generate game configuration</value>
   </data>

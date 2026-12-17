@@ -50,15 +50,14 @@ public sealed class ThemeProvider : IThemeProvider
     /// <summary>浏览器可直接播放的音频扩展名（原版 .wma 不被 Chromium 支持，故按此顺序探测同名文件）。</summary>
     private static readonly string[] WEB_AUDIO_EXTENSIONS = [".mp3", ".ogg", ".wav"];
 
-    private static readonly ThemeInfo Menu = new("menu",
-        UiText.T("Theme.MenuName", "Main menu"), UiText.T("Theme.MenuHint", "Monochrome teal HUD"));
-    private static readonly ThemeInfo Inner = new("inner",
-        UiText.T("Theme.InnerName", "Inner pages"), UiText.T("Theme.InnerHint", "Blue command deck"));
-    private static readonly ThemeInfo Ra = new("ra",
-        UiText.T("Theme.RaName", "Battlefield Command"), UiText.T("Theme.RaHint", "Wasteland · industrial terminal"));
-    private static readonly ThemeInfo Console = new("console", "控制台终端", string.Empty);
-    private static readonly ThemeInfo Cyberpunk = new("cyberpunk", "赛博朋克", string.Empty);
-    private static readonly ThemeInfo Orange = new("orange", "活力橙", string.Empty);
+    // 内置主题定义只存默认文案（英文），实际显示名按当前语言在 Localize 里动态查翻译表，
+    // 不在静态字段里固化译文（否则切换语言后下拉不会刷新）。
+    private static readonly ThemeInfo Menu = new("menu", "Cyan HUD", "Monochrome teal HUD");
+    private static readonly ThemeInfo Inner = new("inner", "Blue HUD", "Blue command deck");
+    private static readonly ThemeInfo Ra = new("ra", "Battlefield Command", "Wasteland · industrial terminal");
+    private static readonly ThemeInfo Console = new("console", "Console Terminal", string.Empty);
+    private static readonly ThemeInfo Cyberpunk = new("cyberpunk", "Cyberpunk", string.Empty);
+    private static readonly ThemeInfo Orange = new("orange", "Vibrant Orange", string.Empty);
 
     private readonly IJSRuntime _js;
     private readonly ILogger<ThemeProvider> _logger;
@@ -88,9 +87,9 @@ public sealed class ThemeProvider : IThemeProvider
         _plugins = plugins;
     }
 
-    public ThemeInfo Current => _current;
+    public ThemeInfo Current => Localize(_current);
 
-    public IReadOnlyList<ThemeInfo> Themes => _themes;
+    public IReadOnlyList<ThemeInfo> Themes => _themes.Select(Localize).ToArray();
 
     public event Action<ThemeInfo>? ThemeChanged;
 
@@ -164,8 +163,8 @@ public sealed class ThemeProvider : IThemeProvider
                 ini.ClientTheme.Value = theme.Key;
                 ini.SaveSettings();
             }
-            ThemeChanged?.Invoke(theme);
-            _logger.LogInformation("主题已切换：{Key} - {Name}", theme.Key, theme.Name);
+            ThemeChanged?.Invoke(Localize(theme));
+            _logger.LogInformation("主题已切换：{Key} - {Name}", theme.Key, Localize(theme).Name);
         }
         catch (Exception ex)
         {
@@ -176,6 +175,25 @@ public sealed class ThemeProvider : IThemeProvider
     private ThemeInfo Resolve(string? key) =>
         _themes.FirstOrDefault(t => string.Equals(t.Key, key, StringComparison.OrdinalIgnoreCase))
         ?? (_themes.Count > 0 ? _themes[0] : Menu);
+
+    /// <summary>
+    /// 主题名/副标题按当前语言动态解析：翻译表键为
+    /// <c>Client:UI:Theme.&lt;Key&gt;Name</c> 与 <c>Client:UI:Theme.&lt;Key&gt;Hint</c>
+    /// （Key 首字母大写，如 menu → Theme.MenuName、console → Theme.ConsoleName）。
+    /// 查不到译文时回退主题定义/theme.ini/插件提供的原始文案。
+    /// 外部主题与插件主题同样支持按自身 key 在翻译表中覆盖显示名。
+    /// </summary>
+    private static ThemeInfo Localize(ThemeInfo raw)
+    {
+        string suffix = string.IsNullOrEmpty(raw.Key)
+            ? string.Empty
+            : char.ToUpperInvariant(raw.Key[0]) + raw.Key[1..];
+        return raw with
+        {
+            Name = UiText.T($"Theme.{suffix}Name", raw.Name),
+            Hint = UiText.T($"Theme.{suffix}Hint", raw.Hint),
+        };
+    }
 
     /// <summary>
     /// 按 ClientDefinitions.ini <c>[UI] HiddenThemes</c> 过滤主题列表（内置与外部都可隐藏）。

@@ -432,12 +432,12 @@
     private static bool IsRA =>
         ClientConfiguration.Instance.ClientGameType == CnCNetClient.Core.Enums.ClientType.RA;
 
-    /// <summary>内置控件文案：ini <c>Text</c> 优先，缺失时回退代码文案。</summary>
+    /// <summary>内置控件文案：先翻译 ini 的 <c>Text</c>，缺失时使用本地化默认文案。</summary>
     private string IniText(string draftKey, string fallback)
     {
         if (BuiltInIniNames.TryGetValue(draftKey, out string? name)
             && OptionsIni.Attributes(name) is { Text: { Length: > 0 } text })
-            return text;
+            return text.L10N(ControlTranslationKey(Active, name, "Text"), notify: false);
 
         return fallback;
     }
@@ -509,7 +509,7 @@
     /// </summary>
     private static string ExtraText(string section, SettingControl control, SettingControlAttributes attrs)
     {
-        string key = ExtraTranslationKey(section, control, "Text");
+        string key = ControlTranslationKey(section, control.Name, "Text");
         return (attrs.Text ?? control.Name).L10N(key, notify: false);
     }
 
@@ -519,12 +519,15 @@
         if (attrs.ToolTip is null)
             return null;
 
-        return attrs.ToolTip.L10N(ExtraTranslationKey(section, control, "ToolTip"), notify: false);
+        return attrs.ToolTip.L10N(ControlTranslationKey(section, control.Name, "ToolTip"), notify: false);
     }
 
-    /// <summary>原版控件属性翻译键（<c>INI:Controls:&lt;面板名&gt;:&lt;控件名&gt;:&lt;Text|ToolTip&gt;</c>）。</summary>
-    private static string ExtraTranslationKey(string section, SettingControl control, string field)
-        => $"INI:Controls:{OptionsWindowIni.PanelNameFor(section)}:{control.Name}:{field}";
+    /// <summary>原版控件属性翻译键。隐私页的原版控件来自 CnCNet 面板。</summary>
+    private static string ControlTranslationKey(string section, string control, string field)
+    {
+        string? panel = OptionsWindowIni.PanelNameFor(section == "privacy" ? "network" : section);
+        return $"INI:Controls:{panel}:{control}:{field}";
+    }
 
     /// <summary>渲染某分区在 ini 中注册的额外控件（<c>[&lt;面板&gt;ExtraControls]</c>）。</summary>
     private RenderFragment Extras(string section) => __builder =>
@@ -855,7 +858,7 @@
                 <select class="set-select" value="@GetStr("language", TranslationSvc.Current)" @onchange="OnLanguageChange">
                     @foreach (var lang in TranslationSvc.Languages)
                     {
-                        <option value="@lang.Code">@lang.DisplayName</option>
+                        <option value="@lang.Code">@Ui($"Settings.LanguageName.{lang.Code}", lang.DisplayName)</option>
                     }
                 </select>
             </div>
@@ -1227,7 +1230,7 @@
                 <div class="set-game-item @(isLocal ? "is-local" : "")" data-setting="@($"Channels:{gameId}")"
                      title="@(isLocal ? Ui("Settings.LocalGameBadge", "LOCAL GAME · ALWAYS ON") : null)">
                     <img class="set-game-ic" src="@GameAssetIcons.GameIconUrl(game)" alt="" />
-                    <span class="set-game-name">@(game.UIName ?? gameId)</span>
+                    <span class="set-game-name">@Ui($"Settings.FollowedGame.{gameId}", game.UIName ?? gameId)</span>
                     <label class="set-toggle">
                         <input type="checkbox"
                                checked="@(isLocal || GetBool(FollowKey(gameId), SettingsSvc.Ini.IsGameFollowed(gameId)))"
