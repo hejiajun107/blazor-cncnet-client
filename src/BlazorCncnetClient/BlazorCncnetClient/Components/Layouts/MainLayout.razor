@@ -51,6 +51,8 @@
 
 @code {
     private string _settingsReturnUri = "/menu";
+    // 从设置页直接进入的子页面路径（例如插件设置页）；它返回设置页时不能覆盖返回目标。
+    private string? _settingsChildPath;
     private string _currentPagePath = "/";
     private string? _previousPagePath;
     private bool _navBackwards;
@@ -128,6 +130,22 @@
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         string path = GetPagePath(e.Location);
+        bool oldIsSettings = IsSettingsPath(_currentPagePath);
+        bool newIsSettings = IsSettingsPath(path);
+
+        // 记录「从设置页直接进入的子页面」（例如插件设置页）：它返回设置页时不能被当成
+        // 打开设置前的来源页，否则 设置页 ↔ 子页面 的返回会互相指向对方形成循环。
+        // 从设置页返回最初的来源页时（path 等于已记录的返回目标）则清除该标记。
+        if (oldIsSettings && !newIsSettings)
+        {
+            string returnPath = "/" + _settingsReturnUri.Split('?', '#')[0].Trim('/').ToLowerInvariant();
+            _settingsChildPath = path == returnPath ? null : path;
+        }
+        else if (!newIsSettings && path != _settingsChildPath)
+        {
+            _settingsChildPath = null;
+        }
+
         if (path != _currentPagePath)
         {
             // 与旧版 View Transition 的 backwards 判断保持一致：返回主菜单或回到上一页视为后退。
@@ -139,6 +157,10 @@
         RememberSettingsReturnUri(e.Location);
         _ = InvokeAsync(SyncMenuMusicAsync);
     }
+
+    private static bool IsSettingsPath(string path)
+        => path.Equals("/settings", StringComparison.OrdinalIgnoreCase)
+           || path.StartsWith("/settings/", StringComparison.OrdinalIgnoreCase);
 
     private string GetPagePath(string location)
         => "/" + Nav.ToBaseRelativePath(location).Split('?', '#')[0].Trim('/').ToLowerInvariant();
@@ -153,8 +175,13 @@
             relativeUri = absolute.PathAndQuery.TrimStart('/');
 
         string path = "/" + relativeUri.Split('?', '#')[0].Trim('/');
-        if (path.Equals("/settings", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith("/settings/", StringComparison.OrdinalIgnoreCase))
+        if (IsSettingsPath(path))
+            return;
+
+        // 从设置页直接进入的子页面（如插件设置页）不覆盖返回目标：
+        // 回到设置页后仍应返回最初打开设置前的页面。
+        if (_settingsChildPath is not null &&
+            path.Equals(_settingsChildPath, StringComparison.OrdinalIgnoreCase))
             return;
 
         _settingsReturnUri = "/" + relativeUri.TrimStart('/');
