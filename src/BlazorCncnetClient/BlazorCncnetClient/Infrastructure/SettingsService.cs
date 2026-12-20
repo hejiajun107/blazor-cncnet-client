@@ -28,11 +28,20 @@ public sealed class SettingsService : IDisposable
         _exitNotifier.ApplicationExiting += OnApplicationExiting;
     }
 
-    /// <summary>变更即存（spec §6.10）：写回 settings INI 并通知订阅方。</summary>
+    /// <summary>
+    /// 变更即存（spec §6.10）：写回 settings INI 并通知订阅方。
+    /// 落盘失败（如游戏目录只读）时仍通知订阅方，让已改的内存值在本次运行内生效。
+    /// </summary>
     public void Save()
     {
-        Ini.SaveSettings();
-        SettingsChanged?.Invoke();
+        try
+        {
+            Ini.SaveSettings();
+        }
+        finally
+        {
+            SettingsChanged?.Invoke();
+        }
     }
 
     /// <summary>就地修改设置并立即保存（控件即改即存）。</summary>

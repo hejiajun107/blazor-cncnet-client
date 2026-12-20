@@ -1355,6 +1355,9 @@
   <data name="Client:UI:Settings.Saved" xml:space="preserve">
     <value>设置已保存</value>
   </data>
+  <data name="Client:UI:Settings.SaveFailed" xml:space="preserve">
+    <value>保存设置失败 · 请检查游戏目录写入权限</value>
+  </data>
   <data name="Client:UI:Settings.RestartTitle" xml:space="preserve">
     <value>需要重启客户端</value>
   </data>

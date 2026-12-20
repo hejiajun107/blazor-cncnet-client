@@ -11,6 +11,7 @@
 @inject UiSoundService UiSound
 @inject BlazorCncnetClient.Infrastructure.ILobbyService LobbySvc
 @inject BlazorCncnetClient.Infrastructure.LoadingScreenService Loading
+@inject BlazorCncnetClient.Infrastructure.SettingsService SettingsSvc
 
 <!-- HUD 顶栏（全局，TopBar 通用组件，spec §5.3；状态灯/文本由 ConnectionMonitor 驱动，M3.10）。
      主题切换已移至设置页（Settings.razor），此处仅保留版本/帧率读数 -->
@@ -58,6 +59,8 @@
     private bool _navBackwards;
     // 每次路由变化（含首次加载）都需要在首帧后触发页内滑入动画。
     private bool _pendingSlide = true;
+    // 预热导航期间被跳过的音频同步，预热结束后补做一次。
+    private bool _pendingAudioSync;
 
     /// <summary>文案查表（Resx / 原版 Translation.ini），缺失时用英文原文兜底。</summary>
     private static string T(string key, string fallback) => UiText.T(key, fallback);
@@ -78,6 +81,9 @@
         Mon.StateChanged += OnMonStateChanged;
         Mon.Notification += OnMonNotification;
         TranslationSvc.LanguageChanged += OnLanguageChanged;
+        // 音频相关设置保存后立即生效（音量、主菜单音乐开关等），不必等切页。
+        SettingsSvc.SettingsChanged += OnSettingsChanged;
+        Loading.WarmingUpChanged += OnWarmingUpChanged;
         // 主菜单音乐跟随路由：离开游戏房间恢复，进入游戏房间按 StopMusicOnMenu 停止
         RememberSettingsReturnUri(Nav.Uri);
         _currentPagePath = GetPagePath(Nav.Uri);
@@ -192,12 +198,17 @@
     /// 音乐贯穿客户端各页面（主菜单、设置、统计等）循环播放，仅在游戏房间
     /// （/online/game、/lan/game）且 StopMusicOnMenu 开启时停止。
     /// 已关闭主菜单音乐或主题未配置音频时不播放。
+    /// 音量 = 主音量（SoundVolume）× 背景音乐音量（ScoreVolume），与音频设置页一致。
     /// </summary>
     private async Task SyncMenuMusicAsync()
     {
-        // 预热导航期间保持现有音乐状态，避免启动闪屏阶段出现播放/停止的抖动。
+        // 预热导航期间保持现有音乐状态，避免启动闪屏阶段出现播放/停止的抖动；
+        // 记下待同步标记，预热结束后补做（否则预热期间的设置/路由变化会被吞掉）。
         if (Loading.IsWarmingUp)
+        {
+            _pendingAudioSync = true;
             return;
+        }
 
         try
         {
@@ -212,12 +223,36 @@
             if (string.IsNullOrEmpty(url))
                 return;
 
-            double volume = UserINISettings.Instance.SoundVolume.Value;
+            double volume = UserINISettings.Instance.SoundVolume.Value * UserINISettings.Instance.ScoreVolume.Value;
             await JS.InvokeVoidAsync("cncnet.playMenuMusic", url, Math.Clamp(volume, 0.0, 1.0));
         }
         catch
         {
             // 布局初始化的 JS 调用失败（如 WebView 未就绪）不阻塞页面渲染
+        }
+    }
+
+    private void OnSettingsChanged() => _ = InvokeAsync(SyncAudioSettingsAsync);
+
+    private void OnWarmingUpChanged()
+    {
+        if (Loading.IsWarmingUp || !_pendingAudioSync)
+            return;
+        _pendingAudioSync = false;
+        _ = InvokeAsync(SyncAudioSettingsAsync);
+    }
+
+    /// <summary>设置保存后立即重放音频设置：主菜单音乐开关/音量 + 界面音效音量。</summary>
+    private async Task SyncAudioSettingsAsync()
+    {
+        await SyncMenuMusicAsync();
+        try
+        {
+            await UiSound.ApplyVolumeAsync(UserINISettings.Instance.SoundVolume.Value);
+        }
+        catch
+        {
+            // WebView 未就绪时忽略
         }
     }
 
@@ -260,6 +295,8 @@
         Mon.StateChanged -= OnMonStateChanged;
         Mon.Notification -= OnMonNotification;
         TranslationSvc.LanguageChanged -= OnLanguageChanged;
+        SettingsSvc.SettingsChanged -= OnSettingsChanged;
+        Loading.WarmingUpChanged -= OnWarmingUpChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }
 }

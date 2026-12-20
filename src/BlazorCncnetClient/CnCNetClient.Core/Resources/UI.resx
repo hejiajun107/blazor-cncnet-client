@@ -1321,6 +1321,9 @@ They interfere with the game/mod and must be removed before the client can start
   <data name="Client:UI:Settings.Saved" xml:space="preserve">
     <value>Settings saved</value>
   </data>
+  <data name="Client:UI:Settings.SaveFailed" xml:space="preserve">
+    <value>Failed to save settings · check write access to the game folder</value>
+  </data>
   <data name="Client:UI:Settings.RestartTitle" xml:space="preserve">
     <value>Restart required</value>
   </data>

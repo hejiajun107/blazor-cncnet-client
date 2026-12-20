@@ -1,7 +1,7 @@
 {
   "$schema": "./plugin-catalog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-13",
+  "updatedAt": "2026-12-20",
   "plugins": [
     {
       "id": "tips",
@@ -22,6 +22,27 @@
         "targetFramework": "net10.0",
         "pluginId": "tips",
         "properties": { "CwClientAppDir": "{client}" }
+      }
+    },
+    {
+      "id": "page-agent",
+      "name": { "zh": "Page Agent 智能助手", "en": "Page Agent" },
+      "summary": {
+        "zh": "用一句自然语言让 AI 操作客户端界面：点击按钮、填写输入框、选择下拉项、翻页，支持确认与全自动两种执行模式。",
+        "en": "Operate the client with natural language: click buttons, fill inputs, pick dropdown options and navigate pages, with confirm or auto execution modes."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-page-agent",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["ai", "agent", "ui"],
+      "minApiVersion": 2,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "build": {
+        "project": "src/BlazorCncnetClientPluginPageAgent/BlazorCncnetClientPluginPageAgent.csproj",
+        "configuration": "Release",
+        "targetFramework": "net10.0",
+        "pluginId": "page-agent",
+        "properties": { "CncNetClientDir": "{client}" }
       }
     },
     {
