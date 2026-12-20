@@ -12,8 +12,7 @@
 @inject IThemeProvider ThemeProvider
 @inject IJSRuntime JS
 @inject IServiceProvider Services
-@inject NavigationManager Nav
-@inject BlazorCncnetClient.Infrastructure.LoadingScreenService Loading
+
 
 @if (_themeReady)
 {
@@ -35,9 +34,6 @@
 @code {
     private bool _themeReady;
     private bool _themeRevealed;
-    private Task? _preloadTask;
-    // 预热开关：闪屏期间先渲染一次遭遇战页，抵消 WebView2 首次 DOM/样式布局开销。
-    private const bool EnableWarmNavigation = true;
 
     protected override void OnInitialized()
     {
@@ -56,7 +52,7 @@
         {
             // 地图/遭遇战预加载先启动但不等待：它可能耗时较长，
             // 不能挡在 Router 和启动闪屏之前，否则加载期间只有黑屏。
-            _preloadTask = PreloadSkirmishAsync();
+            _ = PreloadSkirmishAsync();
 
             // 首帧只等待主题初始化。
             await ThemeProvider.InitializeAsync();
@@ -67,55 +63,6 @@
         {
             _themeRevealed = true;
             await JS.InvokeVoidAsync("cncnet.revealApp");
-            // 闪屏覆盖期间内部先渲染一次遭遇战页，把首次构建/布局成本提前付掉。
-            if (EnableWarmNavigation)
-                _ = WarmSkirmishPageAsync();
-        }
-    }
-
-    /// <summary>
-    /// 启动预热：在闪屏覆盖期间内部先进入一次遭遇战页再返回主菜单。
-    /// 遭遇战页首次构建（BlazorWebView 批量插入 DOM + 首次布局）约需数十毫秒，
-    /// 提前付掉后，用户第一次真正进入时等同于“第二次进入”，不会再明显停顿一下。
-    /// </summary>
-    private async Task WarmSkirmishPageAsync()
-    {
-        try
-        {
-            // 闪屏关闭时不预热，避免这次内部跳转被用户看到。
-            if (!Loading.Config.ShowSplash || Loading.Config.SplashDuration <= 0)
-                return;
-
-            // 只在从主菜单启动时预热（深链接/恢复页面不处理）。
-            string path = "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
-            if (path != "/menu")
-                return;
-
-            // 地图/颜色等预加载未完成时放弃预热，避免与页面初始化并发。
-            if (_preloadTask is not null)
-            {
-                Task completed = await Task.WhenAny(_preloadTask, Task.Delay(1500));
-                if (completed != _preloadTask)
-                    return;
-            }
-
-            // 让主菜单先完成首帧，再开始内部跳转。
-            await Task.Delay(150);
-
-            Loading.IsWarmingUp = true;
-            Nav.NavigateTo("/skirmish");
-            await JS.InvokeAsync<bool>("cncnet.waitForPage", "/skirmish", 1500);
-
-            Nav.NavigateTo("/menu");
-            await JS.InvokeAsync<bool>("cncnet.waitForPage", "/menu", 1500);
-        }
-        catch (Exception ex)
-        {
-            CnCNetClient.Tools.Logger.Log($"Skirmish page warm-up failed: {ex.Message}");
-        }
-        finally
-        {
-            Loading.IsWarmingUp = false;
         }
     }
 
