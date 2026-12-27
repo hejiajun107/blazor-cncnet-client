@@ -1,0 +1,145 @@
+/* Native art geometry is shared by the two editions. The film selects the edition.
+   The player owns its local cache. The host still owns all input, routes and labels. */
+:root:is([data-theme=oreo-ra2],[data-theme=oreo-yr]) {
+  --cyan:#ffdc55; --cyan-soft:#fff2ad; --cyan-deep:#952409; --gold:#ffc83b;
+  --blue:#9bd1ec; --ok:#8fea6c; --red:#ff6c56; --violet:#dda8fc;
+  --text:#fff3cf; --text-2:#e3dbcd; --text-3:#c8bcae; --dim:#cbbfb1;
+  --line:#94867999; --panel:#151315fa; --bg-0:#070608; --bg-1:#161518;
+  --surface-well:#060506; --surface-popup:#211d1c; --surface-field:#0e0c0d; --surface-button:#342821;
+  --button-primary:linear-gradient(#8c1905,#470b01);
+  --oc-plate:url("../../Resources/ThemeDefault/MainMenu/mainmenubg.png");
+  --oc-normal:url("../../Resources/ThemeDefault/160pxbtn.png");
+  --oc-hot:url("../../Resources/ThemeDefault/160pxbtn_c.png");
+  --oc-tile:url("cache/sdbtnbkgd.png");
+  --oc-button:url("cache/sdbtnanm2.png");
+  --oc-hover:url("cache/sdbtnanm3.png");
+  --oc-press:url("cache/sdbtnanm4.png");
+}
+@scope (:root:is([data-theme=oreo-ra2],[data-theme=oreo-yr])) {
+  body > app > :is(#bg-canvas,.aurora,.scan,.grid,.vig) {visibility:hidden}
+  body::before {content:"";position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(#080607c9,#0c0809e0),url("../../Resources/ThemeDefault/genbg.png") center/cover,#171415}
+  .hud,.foot,.set-nav,.set-panel,.settings-top,.set-bar,.cr-panel,.pm-panel,.icon-sel-list {
+    border:1px solid #807a75;border-bottom-color:#373133;box-shadow:inset 0 0 0 2px #060608,0 2px 6px #0009;
+    background:var(--panel);border-radius:0}
+  .settings :is(.set-nav,.set-panel,.settings-top,.set-bar) {
+    border:3px solid #514c4b;border-image:linear-gradient(144deg,#bab8b7,#474342 25%,#878584 55%,#302d30 75%,#878584) 1;
+    background:linear-gradient(#090709df,#090709cf),url("../../Resources/ThemeDefault/genbg.png") center/cover }
+  .settings .set-bar .mb-btn.primary {background:var(--oc-normal) center/100% 100%;color:var(--cyan)}
+  .settings .set-bar .mb-btn.primary:hover {background-image:var(--oc-hot);color:#180606}
+  .set-hint,.st-en,.set-bar-status {font:400 12px/1.5 var(--font-cn);letter-spacing:.04em}
+  .set-nav-ic {display:none}
+  .set-nav-item {justify-content:center}
+  .set-nav-item,.hud .hm,.btn,.mb-btn,.lb-btn {
+    background:var(--oc-normal) center/100% 100% no-repeat;border:0;border-radius:0;clip-path:none;
+    text-shadow:1px 1px 1px #140000;color:var(--cyan);box-shadow:none}
+  .set-nav-item.active,.set-nav-item:hover,.hud .hm:hover,.btn:hover,.mb-btn:hover,.lb-btn:hover {
+    background:var(--oc-hot) center/100% 100% no-repeat;color:#211006;text-shadow:0 1px 1px #fff6}
+  :focus-visible {outline:2px solid var(--cyan);outline-offset:1px}
+
+  /* A centered 800 x 600 shell. Only the two outer steel strips extend on widescreen. */
+  body:has(main.stage)::before {background:#000}
+  body:has(main.stage) .foot {display:none}
+  main.stage {
+    --u:min(.125vw,.16666667vh);
+    width:calc(800 * var(--u));height:calc(600 * var(--u));
+    position:relative;top:max(0px,50vh - 37.5vw);margin:auto;max-width:none;
+    padding:0;gap:0;display:grid;grid-template-columns:79% 21%;grid-template-rows:100%;
+    align-items:stretch;justify-content:normal;background:black;isolation:isolate }
+  /* Frame the original screen with one continuous strip of worn steel.
+     Sample only the metal between x=124 and x=234 of the 1280px client plate. */
+  main.stage::before,main.stage::after {
+    --edge:min(50%,calc(19 * var(--u)));
+    --r:min(1.05vh,max(0px,5vw - 6.667vh));
+    --head:radial-gradient(circle var(--r) at var(--edge) 50%,
+      #66676a 0%,#434448 39%,#212226 62%,#09090b 70%,#040405 82%,#525258 89%,#121214 100%,transparent 110%);
+    --shine:radial-gradient(circle calc(.58 * var(--r)) at calc(var(--edge) - .22 * var(--r)) calc(50% - .27 * var(--r)),
+      #dddcd483,transparent);
+    --rim:linear-gradient(90deg,#060609 0%,#16171a55 5%,#090a0c1c 19%,#13131600 58%,
+      #09090c77 94%,#000c 100%);
+    --groove:linear-gradient(90deg,transparent calc(2 * var(--edge) - 2px),
+      #020205bf calc(2 * var(--edge) - 1px),#70707577 calc(2 * var(--edge)),transparent calc(2 * var(--edge) + 1px));
+    content:"";position:absolute;inset:0 100% 0 auto;width:max(0px,50vw - 50%);pointer-events:none;
+    background:
+      var(--shine) 0 0/100% calc(100% / 6) repeat-y,
+      var(--head) 0 0/100% calc(100% / 6) repeat-y,
+      var(--groove),var(--rim),
+      linear-gradient(180deg,#08080ad9,#202125a8 18%,#101115ba 59%,#06070aab 85%,#09090bd9),
+      var(--oc-plate) 10.5983% center/1163.6364% 133.3333% no-repeat,#18191d;
+    box-shadow:inset 0 0 calc(12 * var(--u)) #0009 }
+  main.stage::after {left:100%;right:auto;transform:scaleX(-1)}
+
+  main.stage>.left,main.stage>.panel {
+    margin:0;gap:0;padding:0;min-width:0;min-height:0;max-width:none;max-height:none;
+    width:100%;height:100%;border:none;background:#000;box-shadow:none;clip-path:none;backdrop-filter:none }
+  main.stage>.left {display:block;position:relative;overflow:hidden}
+  .stage .logobar,.stage .mbtn .ic,.stage .mbtn .go,.stage .pf>* {display:none}
+  .stage .viewport {
+    aspect-ratio:auto;position:absolute;inset:0 0 auto;width:100%;height:95%;max-height:none;
+    margin:0;padding:0;clip-path:none;border:none;background:#000;animation:none }
+  .stage .viewport .mm-video {width:100%;height:100%;object-fit:contain;background:#000;filter:none}
+  .stage .viewport[data-missing]::after {
+    content:"请先从本机游戏数据准备菜单动画";position:absolute;inset:0;display:grid;place-items:center;
+    color:var(--cyan);background:#100a09}
+  .stage .updstrip {
+    display:flex;align-items:center;gap:1em;position:absolute;inset:auto 0 0;height:5.333333%;
+    padding:0 2.4%;border:0;background:url("cache/lwscrnl.png") center/100% 100% no-repeat;
+    animation:none;box-shadow:none;font:500 calc(13 * var(--u))/1 var(--font-cn);letter-spacing:0}
+  .stage .updstrip .us-link,.stage .updstrip .us-ver {font:inherit;letter-spacing:0;color:var(--cyan)}
+  .stage .updstrip .us-dot {width:.55em;height:.55em}
+  main.stage>.panel {
+    display:flex;flex-direction:column;position:relative;overflow:auto;scrollbar-width:none;
+    background:url("cache/sdtp.png") top center/100% 33.166667% no-repeat,#090708;
+    padding-top:calc(199 * var(--u));color:var(--cyan) }
+  main.stage>.panel::before {
+    content:"主菜单";position:absolute;inset:0 0 auto;height:6.1%;display:grid;place-items:center;
+    font:700 calc(16 * var(--u))/1 var(--font-cn);letter-spacing:.07em;color:var(--cyan);
+    background:none;animation:none;transform:none}
+  main.stage>.panel::after {
+    content:"";position:absolute;left:22.61905%;top:8%;width:54.7619%;height:8.833333%;
+    background:url("cache/monitor.png") center/100% 100% no-repeat;pointer-events:none}
+  .stage .panel .mbtn {
+    position:relative;display:grid;place-items:center;flex:0 0 calc(42 * var(--u));width:100%;
+    gap:0;margin:0;padding:0 0 0 1%;border:none;border-radius:0;clip-path:none;
+    background:var(--oc-button) right center/92.857143% 100% no-repeat,var(--oc-tile) center/100% 100% no-repeat;
+    font:700 calc(15 * var(--u))/1.05 var(--font-cn);letter-spacing:.03em;text-align:center;
+    text-shadow:1px 1px #160100;color:var(--cyan);box-shadow:none;transition:none;transform:none;animation:none }
+  .stage .panel .mbtn .cn {font:inherit;letter-spacing:inherit}
+  .stage .panel .mbtn::before,.stage .panel .mbtn::after {content:none}
+  .stage .panel .mbtn:is(:hover,:focus-visible):enabled {
+    background-image:var(--oc-hover),var(--oc-tile);color:#130800;text-shadow:none;transform:none;box-shadow:none}
+  .stage .panel .mbtn:active:enabled {background-image:var(--oc-press),var(--oc-tile)}
+  .stage .panel .mbtn:active:enabled .txt {transform:translateY(1px)}
+  .stage .panel .pf {
+    flex:1 0 0;margin:0;min-height:0;padding:0;background:url("cache/sdbtm.png") center top/100% auto no-repeat,#0c0908}
+}
+
+
+/* Yuri uses the same chrome and movie as before. Apply the red-selective
+   filter only to the film and right panel, never to the rest of the app. */
+:root[data-theme=oreo-yr] {
+  --cyan:#f1dcff; --cyan-soft:#fff3ff; --cyan-deep:#5d226b; --gold:#ffcd85;
+  --blue:#aac6ff; --violet:#d390ff; --text:#faf0ff; --text-2:#e1cfe9; --text-3:#c7b5d1; --dim:#c7b4d3;
+  --bg-0:#09060d; --bg-1:#17101c; --line:#9869ab99; --panel:#1b1022;
+  --surface-well:#0c0711; --surface-popup:#25152f; --surface-field:#110a19; --surface-button:#3a1a4d;
+  --button-primary:linear-gradient(#853b97,#371245);
+  --oc-normal:radial-gradient(ellipse at center,#9a53a1 0%,#773878 46%,#431944 75%,#200c24 96%);
+}
+@scope (:root[data-theme=oreo-yr]) {
+  .stage .viewport .mm-video,main.stage>.panel {filter:url("#oreo-yr-violet")}
+  main.stage>.panel::after {filter:url("#oreo-yr-signal")}
+  .stage .panel .mbtn {color:#fff1ff;text-shadow:1px 1px 1px #1b0323}
+  .stage .panel .mbtn:is(:hover,:focus-visible):enabled {color:#fff;text-shadow:1px 1px 2px #451500}
+  .stage .panel .mbtn:active:enabled {color:#241000;text-shadow:none}
+  .stage .updstrip .us-link,.stage .updstrip .us-ver {color:#e6bef7}
+  body:not(:has(main.stage))::before {
+    background:linear-gradient(#180620b8,#08040de6),url("../../Resources/ThemeDefault/genbg.png") center/cover,#130b17 }
+  .settings :is(.set-nav,.set-panel,.settings-top,.set-bar) {
+    background:linear-gradient(#180d20ed,#0c0711ed),url("../../Resources/ThemeDefault/genbg.png") center/cover;
+    border-image:linear-gradient(144deg,#c3b9c7,#53445b 28%,#97829f 55%,#36283d 75%,#86738f) 1 }
+  .set-nav-item,.hud .hm,.btn,.mb-btn,.lb-btn {
+    color:#fff0ff;box-shadow:inset 0 0 0 1px #100517,inset 0 0 0 2px #ac64b4,inset 0 0 6px 3px #110417;
+    text-shadow:1px 1px #1b0323 }
+  .set-nav-item.active,.set-nav-item:hover,.hud .hm:hover,.btn:hover,.mb-btn:hover,.lb-btn:hover {
+    box-shadow:none;color:#211006;text-shadow:none }
+}
