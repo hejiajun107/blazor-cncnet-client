@@ -787,7 +787,6 @@
 
         Int("scrollRate", v => SettingsSvc.Ini.ScrollRate.Value = v);
         Int("doubleTapInterval", v => SettingsSvc.Ini.DoubleTapInterval.Value = v);
-        Int("gameSpeed", v => SettingsSvc.Ini.GameSpeed.Value = v);
         Bool("autoTrimUnderscores", v => SettingsSvc.Ini.AutoRemoveUnderscoresFromName.Value = v);
 
         Bool("recordReplays", v => SettingsSvc.Ini.RecordReplays.Value = v);
@@ -1146,16 +1145,6 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.doubleTapInterval" />
-        <div class="set-row" data-setting="Options:GameSpeed">
-            <div class="set-info"><span class="set-name">@Ui("Settings.GameSpeed", "Game speed")</span></div>
-            <div class="set-ctl">
-                <input class="set-range" type="range" min="0" max="4" step="1"
-                       value="@(GetInt("gameSpeed", SettingsSvc.Ini.GameSpeed.Value))"
-                       @onchange="@(e => SetDraftInt("gameSpeed", e))" />
-                <span class="set-val">@GetInt("gameSpeed", SettingsSvc.Ini.GameSpeed.Value)</span>
-            </div>
-        </div>
-        <PluginSlot Key="settings.option.gameSpeed" />
         <div class="set-row" data-setting="Options:AutoRemoveUnderscoresFromName">
             <div class="set-info"><span class="set-name">@Ui("Settings.AutoTrimUnderscores", "Auto trim underscores from nickname")</span></div>
             <div class="set-ctl">

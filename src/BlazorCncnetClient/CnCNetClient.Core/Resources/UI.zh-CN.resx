@@ -1190,9 +1190,6 @@
   <data name="Client:UI:Settings.DoubleTapInterval" xml:space="preserve">
     <value>双击间隔（毫秒）</value>
   </data>
-  <data name="Client:UI:Settings.GameSpeed" xml:space="preserve">
-    <value>游戏速度</value>
-  </data>
   <data name="Client:UI:Settings.AutoTrimUnderscores" xml:space="preserve">
     <value>自动去除昵称下划线</value>
   </data>
